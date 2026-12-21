@@ -8,6 +8,7 @@ import { createPlaceLookup, openShopIndex } from '../place-lookup.mjs';
 
 test('a new short link finds nearby licensed shops without asserting a match', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'place-index-test-'));
+  let findNearby;
   try {
     const file = path.join(dir, 'test.sqlite');
     const db = new DatabaseSync(file);
@@ -19,8 +20,9 @@ test('a new short link finds nearby licensed shops without asserting a match', a
     db.close();
     const link = 'https://naver.me/NewPlace';
     let calls = 0;
+    findNearby = openShopIndex(file);
     const lookup = createPlaceLookup({
-      findNearby: openShopIndex(file),
+      findNearby,
       fetchLink: async (url, options) => {
         assert.equal(url.href, link);
         assert.equal(options.redirect, 'manual');
@@ -36,6 +38,7 @@ test('a new short link finds nearby licensed shops without asserting a match', a
     await lookup(link);
     assert.equal(calls, 1);
   } finally {
+    findNearby?.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

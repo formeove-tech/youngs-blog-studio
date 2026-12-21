@@ -42,7 +42,7 @@ function placePosition(url) {
 
 export function openShopIndex(filename) {
   let db, query;
-  return function findNearby({ lat, lng }) {
+  function findNearby({ lat, lng }) {
     if (!query) {
       if (!existsSync(filename)) return null;
       db = new DatabaseSync(filename, { readOnly: true });
@@ -51,7 +51,9 @@ export function openShopIndex(filename) {
     const latDegrees = NEARBY_METERS / 110_500;
     const lngDegrees = NEARBY_METERS / (110_500 * Math.cos(lat * Math.PI / 180));
     return query.all(lat - latDegrees, lat + latDegrees, lng - lngDegrees, lng + lngDegrees);
-  };
+  }
+  findNearby.close = () => { db?.close(); db = query = undefined; };
+  return findNearby;
 }
 
 export function createPlaceLookup({ findNearby, fetchLink = globalThis.fetch, now = Date.now }) {

@@ -88,3 +88,15 @@
 }
 .naver-paste:focus { border-color: #7f9b71; }
 .naver-paste:empty:before { content: attr(data-placeholder); }
+
+.channel-switch{display:grid;grid-template-columns:1fr 1.35fr .85fr .95fr;gap:3px;padding:4px;border-radius:13px;background:#ebece4;margin:10px 0 16px}
+.channel-switch button{font:inherit;font-size:14px;font-weight:650;padding:10px 0;letter-spacing:-.04em;background:transparent;border:0;color:var(--green);border-radius:10px}
+.channel-switch button[aria-pressed=true]{background:#fff;box-shadow:0 2px 5px #25321c12}
+.preview-sticky.social-open > :not(.preview-toolbar,.channel-switch,#social-panel){display:none!important}
+#social-panel{padding:22px;background:white;border:1px solid var(--line);border-radius:18px}
+#social-panel h2{font-size:19px;margin:0 0 8px}
+#social-panel textarea{width:100%;min-height:270px;line-height:1.85;font-size:16px;resize:vertical}
+#social-panel .primary{width:100%;margin:12px 0}
+.post-actions{display:flex;align-items:center;justify-content:space-between;margin:16px 0 7px}
+.post-actions label{margin:0}.post-actions small{color:#646e65}.post-actions button{padding:6px 10px;min-height:32px}
+@media(max-width:480px){.channel-switch button{font-size:13px}#social-panel{padding:16px}}

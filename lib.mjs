@@ -134,3 +134,22 @@ export function verifiedPlace(raw) {
     source: '네이버 플레이스 확인 정보 (2026-11-11)'
   };
 }
+
+export function socialDrafts(d, ai = {}) {
+  const field = (key, max) => typeof ai?.[key] === 'string' ? ai[key].trim().slice(0, max) : '';
+  const join = (...parts) => parts.filter(Boolean).join('\n\n');
+  const where = [d.region, d.name].filter(Boolean).join(' · ');
+  const tags = [...new Set([d.region, d.name, ...d.keywords.split(/[,#\n]/)].map(t=>t.replace(/[^가-힣a-zA-Z0-9]/g,'')).filter(Boolean))].slice(0,5).map(t=>'#'+t).join(' ');
+  const highlight = d.highlight || d.good || d.visit;
+  const lead = d.disclosure;
+  function body(text) {
+    return lead && !text.startsWith(lead) ? join(lead,text) : text;
+  }
+  const brief = highlight.length <= 235 ? highlight : highlight.slice(0,232)+'…';
+  return {
+    instagram: body(field('instagram', 2100) || join(where,d.visit,d.menu,d.good,d.bad,tags)),
+    carrotTitle: field('carrotTitle', 65) || (where+' 방문 후기').slice(0,65),
+    carrot: body(field('carrot', 1800) || join(where+' 다녀온 이야기 남겨요.',d.visit,d.menu,d.good,d.bad,d.parking && '주차 · '+d.parking,'이 근처에서 기억에 남는 곳이 있다면 알려 주세요.')),
+    threads: body(field('threads', 450) || join(where, brief, '여러분은 어떤 순간에 그 가게가 다시 생각나세요?'))
+  };
+}

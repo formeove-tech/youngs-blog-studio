@@ -478,9 +478,9 @@ form.onsubmit = async event => {
   $('#generate').textContent = data.mode === 'ai' ? '✧ 사진과 메모로 방문기를 쓰고 있어요…' : '✧ 방문 기록을 모으고 있어요…';
   try {
     const result = await api('/api/generate', data);
-    outputPhotos = snapshot; draft = result; renderDraft(result);
+    outputPhotos = snapshot; draft = result; renderDraft(result); selectPost(postKey);
     document.querySelectorAll('.step').forEach(s => s.classList.add('current'));
-    toast('방문기 초안을 만들었어요. 글을 눌러 자유롭게 수정해보세요.');
+    toast('네 채널 초안을 만들었어요. 채널별로 수정하고 복사해 보세요.');
     if (window.innerWidth <= 660) document.querySelector('.preview-column').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { toast(e.message === 'Failed to fetch' ? '앱 서버에 연결하지 못했어요. 실행 상태를 확인해주세요.' : e.message, true); }
   finally {
@@ -657,6 +657,16 @@ $('#download').onclick = () => {
   if (articleTypography(copy.dataset.fontStyle)?.webFont) loadArticleFonts(doc);
   styleExportedArticle(copy);
   doc.body.append(copy);
+  if(draft.social){
+    const extras=doc.createElement('details');
+    extras.id='saved-posts';
+    extras.append(el('summary','','다른 채널 글 보기'));
+    for(const [key,label] of Object.entries({instagram:'인스타그램',carrotTitle:'당근 제목',carrot:'당근 본문',threads:'스레드'})){
+      const text=el('p','',draft.social[key]);text.dataset.post=key;
+      extras.append(el('h2','',label),text);
+    }
+    doc.body.append(extras);
+  }
   const blob = new Blob(['<!doctype html>\n' + doc.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = title.replace(/[\\/:*?"<>|]/g, '').slice(0, 70) + '.html'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
   toast('사진과 수정한 글을 HTML 파일로 저장했어요.');
@@ -664,7 +674,7 @@ $('#download').onclick = () => {
 $('#reset').onclick = () => {
   if (busy || importing) return toast('진행 중인 작업이 끝나면 다시 시도해주세요.');
   if (!confirm('입력한 내용과 사진, 작성한 초안을 모두 지울까요?')) return;
-  photos = []; photoOrderEdited = false; outputPhotos = []; draft = null; appliedPlace = null; form.reset(); renderPhotos();
+  photos = []; photoOrderEdited = false; outputPhotos = []; draft = null; selectPost("blog"); appliedPlace = null; form.reset(); renderPhotos();
   setFontStyle('default');
   $('#article').replaceChildren(); $('#article').hidden = true; $('#empty-preview').hidden = false;
   $('#posting-checklist').hidden = true; manualChecks.clear();
@@ -678,7 +688,7 @@ $('#reset').onclick = () => {
 window.addEventListener('beforeunload', event => { if (photos.length || draft || $('#name').value || $('#visit').value || $('#good').value) { event.preventDefault(); event.returnValue = ''; } });
 fetch('/api/health').then(r => r.json()).then(data => {
   serverAi = data.aiConfigured;
-  $('#ai-status').textContent = serverAi ? '사진 분석 + 내 말투로 작성 · 바로 사용 가능' : '운영자 연결 준비 중 · 지금은 메모 모드를 이용해주세요';
+  $('#ai-status').textContent = serverAi ? '코드 없이 바로 사용 · 사진 분석과 네 채널 작성' : '운영자 연결 준비 중 · 지금은 메모 모드를 이용해주세요';
   if (serverAi) { form.querySelector('input[value="ai"]').checked = true; $('#ai-settings').hidden = false; }
 }).catch(() => { $('#ai-status').textContent = '서버 연결을 확인해주세요'; toast('서버에 연결할 수 없어요. npm start로 앱을 실행해주세요.', true); });
 
@@ -730,6 +740,9 @@ $('#restore-file').onchange = async event => {
     photos = outputPhotos.map(p => ({ ...p }));
     photoOrderEdited = true;
     draft = { mode: 'restored' };
+    const extras=saved.querySelector('#saved-posts');
+    if(extras)draft.social=Object.fromEntries(['instagram','carrotTitle','carrot','threads'].map(k=>[k,extras.querySelector('[data-post="'+k+'"]')?.textContent?.slice(0,20000)||'']));
+    selectPost('blog');
     clearNaverPhotos();
     $('#draft-mode').textContent = '불러온 방문기';
     syncCopyButtons();
@@ -832,4 +845,45 @@ $('#copy-naver').onclick = async () => {
 };
 
 openPlaceFromHash();
+
+
+const channelLabels = {
+  blog: ['네이버 블로그',''],
+  instagram: ['인스타그램 캡션','사진 속 한 장면과 방문 소감, 해시태그를 담았어요.'],
+  carrot: ['당근 동네생활','동네 이웃과 나누는 방문기예요. 협찬 글은 게시 전에 해당 동네의 운영 기준을 확인하세요.'],
+  threads: ['스레드','하나의 기억과 질문으로 대화를 시작해 보세요.']
+};
+let postKey='blog';
+function countSocial(){
+  const n=Array.from($('#social-body').value).length;
+  $('#social-count').textContent=n+'자'+(postKey==='threads'&&n>500?' · 길이를 확인해 주세요':'');
+  $('#copy-social').disabled=!$('#social-body').value.trim();
+  $('#copy-social-title').disabled=!$('#social-title').value.trim();
+}
+function selectPost(key){
+  postKey=key;
+  document.querySelectorAll('#channel-switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.post===key)));
+  $('.preview-sticky').classList.toggle('social-open',key!=='blog');
+  $('#social-panel').hidden=key==='blog';
+  if(key==='blog')return;
+  const [label,hint]=channelLabels[key];
+  $('#social-name').textContent=label;
+  $('#social-hint').textContent=draft?.social?hint:'사진과 메모를 입력하고 네 채널 초안을 만들면 이곳에서 확인할 수 있어요.';
+  $('#social-fields').hidden=!draft?.social;
+  $('#social-title-wrap').hidden=key!=='carrot';
+  $('#social-title').value=draft?.social?.carrotTitle||'';
+  $('#social-body').value=draft?.social?.[key]||'';
+  $('#copy-social').textContent=key==='carrot'?'동네생활 본문 복사':label+' 복사';
+  countSocial();
+}
+document.querySelectorAll('#channel-switch button').forEach(b=>b.onclick=()=>selectPost(b.dataset.post));
+$('#social-body').oninput=e=>{draft.social[postKey]=e.target.value;countSocial();};
+$('#social-title').oninput=e=>{draft.social.carrotTitle=e.target.value;countSocial();};
+async function copySocial(id){
+  const field=$(id);
+  try{await navigator.clipboard.writeText(field.value);toast('복사했어요. 앱에서 붙여넣어 주세요.');}
+  catch{field.focus();field.select();toast('선택한 내용을 직접 복사해 주세요.');}
+}
+$('#copy-social').onclick=()=>copySocial('#social-body');
+$('#copy-social-title').onclick=()=>copySocial('#social-title');
 
