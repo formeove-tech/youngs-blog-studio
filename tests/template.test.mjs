@@ -13,10 +13,10 @@ test('관련 글 링크에 스크립트·외부 사이트·위장 주소를 넣�
  for(const relatedUrl of ['javascript:alert(1)','https://evil.example/','https://blog.naver.com.evil.example/post','https://user@blog.naver.com/post'])assert.throws(()=>validateDraft({name:'가게',visit:'방문',relatedUrl}));
 });
 test('작성 점검은 실제 글자 수와 사진 개수·크기를 기준으로 판정한다',()=>{
- assert.equal(checklistItems.length,26);
- let r=evaluateChecklist({title:'제목',body:'가'.repeat(1499)+' \n ',photoWidths:[1400,1400,1400,1400,759],quote:'감상',tables:1,tags:'#맛집'});
+ assert.equal(checklistItems.length,28);
+ let r=evaluateChecklist({title:'제목',body:'가'.repeat(1999)+' \n ',photoWidths:[1400,1400,1400,1400,759],quote:'감상',tables:1,tags:'#맛집'});
  assert.equal(r.body.done,false);assert.equal(r.photos.done,false);assert.equal(r.quote.done,true);assert.equal(r.table.done,true);
- r=evaluateChecklist({title:'제목',body:'가'.repeat(1500),photoWidths:[760,1000,1000,1400,1400],dividers:1,tags:'#동네맛집'});
+ r=evaluateChecklist({title:'제목',body:'가'.repeat(2000),photoWidths:[760,1000,1000,1400,1400],dividers:1,tags:'#동네맛집'});
  assert.equal(r.body.done,true);assert.equal(r.photos.done,true);assert.equal(r.tags.done,true);
  assert.equal(evaluateChecklist({photoWidths:[1400,1400,1400,1400]}).photos.done,false);
 });

@@ -1,6 +1,8 @@
 export const checklistItems = [
+  ['topic','주제 선택','manual','글에 어울리는 주제를 선택했는지 확인해 주세요.'],
+  ['category','카테고리','manual','실제 블로그의 방문기 카테고리를 선택해 주세요.'],
   ['title','제목','auto','제목을 작성했는지 확인해요.'],
-  ['body','본문 1,500자 이상','auto','공백·제목·해시태그를 제외한 본문 기준이에요.'],
+  ['body','본문 2,000~2,500자','auto','공백·제목·해시태그를 제외한 본문 기준이에요.'],
   ['photos','사진 5장 · 가로 760px 이상','auto','초안에 들어간 사진의 실제 가로 크기를 확인해요. 작은 사진을 억지로 늘리지 않아요.'],
   ['gif','움직이는 GIF','manual','필요할 때 네이버에서 GIF 파일을 추가하세요.'],
   ['video','동영상','manual','직접 촬영한 영상이 있을 때 네이버 동영상 기능으로 올리세요.'],
@@ -32,7 +34,7 @@ export function evaluateChecklist({title='',body='',photoWidths=[],links=0,symbo
   const largePhotos=photoWidths.filter(width=>width>=760).length;
   return {
     title:{done:Boolean(title.trim()),detail:title.trim()?'제목 작성됨':'제목을 적어주세요'},
-    body:{done:characters>=1500,detail:`${characters.toLocaleString('ko-KR')} / 1,500자 · 공백 제외`},
+    body:{done:characters>=2000 && characters<=2500,characters,detail:`${characters.toLocaleString('ko-KR')} / 2,000~2,500자 · 공백 제외`},
     photos:{done:photoWidths.length>=5 && largePhotos===photoWidths.length,detail:`${photoWidths.length} / 5장 · 가로 760px 이상 ${largePhotos}/${photoWidths.length}장`},
     link:{done:links>0,detail:`관련 글 링크 ${links}개`},
     symbol:{done:symbols,detail:symbols?'특수문자 있음':'필요한 경우만 사용'},
@@ -41,4 +43,24 @@ export function evaluateChecklist({title='',body='',photoWidths=[],links=0,symbo
     table:{done:tables>0,detail:tables?'매장 정보 표 있음':'확인한 매장 정보를 입력해주세요'},
     tags:{done:/#[\p{L}\p{N}]/u.test(tags),detail:tags.trim()?'해시태그 있음':'관련 태그를 적어주세요'}
   };
+}
+
+export function readiness(results,manual,excluded){
+  const relevant=checklistItems.filter(([key])=>!excluded.has(key));
+  const done=relevant.filter(([key,,type])=>type==='auto'?results[key]?.done:manual.has(key)).length;
+  return {done,total:relevant.length,score:Math.round(done*100/Math.max(1,relevant.length))};
+}
+export function searchStats(body,title,keywords){
+  const words=keywords.filter(Boolean);
+  const details=words.map(word=>{
+    const chunks=body.split(word);
+    return {word,title:title.includes(word),count:chunks.length-1,gaps:chunks.slice(1,-1).map(s=>(word+s).replace(/\s/g,'').length)};
+  });
+  for(const word of [...words].sort((a,b)=>b.length-a.length)) body=body.replaceAll(word,' ');
+  const counts=new Map();
+  for(const term of body.match(/[가-힣a-zA-Z0-9]+/g)||[]){
+    const stem=term.replace(/(에서|에는|으로|을|를|이|가|은|는|도|와|과|의|에)$/,'');
+    if(stem.length>1)counts.set(stem,(counts.get(stem)||0)+1);
+  }
+  return {details,frequent:[...counts].filter(([,n])=>n>=20)};
 }

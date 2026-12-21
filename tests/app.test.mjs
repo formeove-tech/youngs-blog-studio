@@ -8,7 +8,7 @@ test('네이버 장소 주소만 허용하고 내부 주소와 위장 주소를 
 });
 test('경험 메모가 없거나 사진 수·형식이 잘못되면 초안 생성을 거부한다', () => {
   assert.throws(() => validateDraft({ name: '가게' }));
-  assert.throws(() => validateDraft({ name: '가게', good: '좋았어요', photos: Array(21).fill({}) }));
+  assert.throws(() => validateDraft({ name: '가게', good: '좋았어요', photos: Array(51).fill({}) }));
   assert.throws(() => validateDraft({ name: '가게', good: '좋았어요', photos: [{ image: 'data:image/svg+xml;base64,PHN2Zz4=' }] }));
 });
 test('메모 초안은 사용자 경험을 보존하고 미입력 사실을 만들지 않는다', () => {

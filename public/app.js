@@ -1,5 +1,5 @@
 import { articleText, pngBlob, zipFiles, prepareClipboardParts, naverImageUrls, matchNaverPhotos, photoFingerprint, applyNaverImages } from './export.js';
-import { checklistItems, evaluateChecklist } from './naver-checklist.js';
+import { checklistItems, evaluateChecklist, readiness, searchStats } from './naver-checklist.js';
 import { photoTime } from './photo-time.js';
 import { articleTypography, loadArticleFonts, styleExportedArticle } from './typography.js';
 const $ = s => document.querySelector(s);
@@ -18,6 +18,26 @@ let naverPhotos = null;
 let toastTimer;
 let serverAi = false;
 const manualChecks = new Set();
+const optional='gif video file sticker shopping talk knowledge schedule market clip formula purchase translate symbol'.split(' ');
+let excluded=new Set(optional);
+function scoreBoard(results){
+  const {done,total,score}=readiness(results,manualChecks,excluded);
+  $('#score').textContent='작성 준비도 '+score+'점 · '+done+'/'+total+' 완료';
+  $('#score-bar').value=score;
+}
+function reportSeo(text,title) {
+  const panel=$('#seo-stats');
+  panel.hidden=!draft.seo;
+  if(!draft.seo)return;
+  const {details,frequent}=searchStats(text,title,draft.seo);
+  panel.replaceChildren(el('strong','','검색 키워드 점검'));
+  details.forEach(({word,title,count,gaps},i)=>{
+    panel.append(el('div','',['메인','서브','연관'][i]+' · '+word+' / 제목 '+(title?'포함':'미포함')+' / 본문 '+count+'회'));
+    if(i===1&&gaps.length)panel.append(el('small','','서브 간격 · '+gaps.slice(0,12).join(' / ')+'자'));
+  });
+  panel.append(el('small','','20회 이상 반복된 단어(추정) · '+(frequent.map(([w,n])=>w+' '+n+'회').join(', ')||'없음')));
+  panel.append(el('small','','메인 7~9회, 서브 약 300자 간격은 편집 참고치예요. 중첩된 표현도 세며, 자연스러운 문장을 우선하세요.'));
+}
 function toast(message, error = false) {
   $('#toast').textContent = message;
   $('#toast').className = 'toast show' + (error ? ' error' : '');
@@ -56,7 +76,7 @@ function movePhoto(from, to) {
   renderPhotos();
 }
 function renderPhotos() {
-  $('#photo-count').textContent = `${photos.length} / 20`;
+  $('#photo-count').textContent = `${photos.length} / 50`;
   $('#photo-list').replaceChildren();
   photos.forEach((p, i) => {
     const card = el('div', 'photo-item');
@@ -91,7 +111,12 @@ async function imageData(file) {
     const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
     const canvas = document.createElement('canvas'); canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
     const ctx = canvas.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.84);
+    let jpeg;
+    for(const quality of [.84,.73,.62,.5]){
+      jpeg=canvas.toDataURL('image/jpeg',quality);
+      if(jpeg.length<1650000) break;
+    }
+    return jpeg;
   } finally { URL.revokeObjectURL(objectUrl); }
 }
 let importing = false;
@@ -103,7 +128,7 @@ async function addPhotos(files) {
   const generate = $('#generate');
   generate.disabled = true;
   try {
-    const { added, errors } = await readPhotos(files, 20 - photos.length);
+    const { added, errors } = await readPhotos(files, 50 - photos.length);
     photos.push(...added);
     if (!photoOrderEdited) photos.sort(comparePhotoTimes);
     renderPhotos();
@@ -117,7 +142,7 @@ async function addPhotos(files) {
 async function readPhotos(files, slots) {
   const added = [], errors = [];
   for (const file of files) {
-    if (added.length >= slots) { errors.push('사진은 최대 20장까지 등록할 수 있어요.'); break; }
+    if (added.length >= slots) { errors.push('사진은 최대 50장까지 등록할 수 있어요.'); break; }
     try { added.push({ image: await imageData(file), caption: '', time: await photoTime(file), name: file.name }); }
     catch (e) { errors.push(file.name + ': ' + (e.message || '사진을 읽을 수 없어요.')); }
   }
@@ -411,7 +436,7 @@ function renderDraft(data) {
     if (section.heading) article.append(editable('h2', '', section.heading));
     if (Number.isInteger(section.photoIndex) && outputPhotos[section.photoIndex]) {
       const img = el('img'); img.src = outputPhotos[section.photoIndex].image; img.alt = outputPhotos[section.photoIndex].caption || `방문 사진 ${section.photoIndex + 1}`; if (outputPhotos[section.photoIndex].name) img.dataset.name = outputPhotos[section.photoIndex].name; article.append(img);
-      img.addEventListener('load', updateChecklist, { once: true });
+      img.addEventListener('load', scheduleChecklist, { once: true });
       if (section.caption) article.append(editable('p', 'photo-caption', section.caption, '사진 한 줄 설명'));
       article.append(photoActions(img));
     }
@@ -424,24 +449,27 @@ function renderDraft(data) {
   article.append(editable('p', 'post-tags', data.hashtags, '#해시태그'));
   syncCopyButtons();
   $('#add-divider').disabled = false; $('#add-draft-photo').disabled = false; $('#draft-edit-status').textContent = ''; $('#download').disabled = false; $('#photo-zip').disabled = outputPhotos.length === 0;
-  manualChecks.clear(); updateChecklist();
+  manualChecks.clear(); excluded=new Set(optional); updateChecklist();
 }
 function updateChecklist() {
   if (!draft) return;
-  const article = exportArticle();
-  const body = article.cloneNode(true); body.querySelectorAll('h1,.post-tags,.post-disclosure').forEach(node => node.remove());
+  const article=$('#article');
+  const text=[...article.querySelectorAll('h2,p,blockquote,th,td')].filter(n=>!n.closest('.export-ignore,.post-tags,.post-disclosure')).map(n=>n.innerText||n.textContent).join('\n');
   const results = evaluateChecklist({
-    title: article.querySelector('h1')?.textContent || '', body: body.textContent,
+    title: article.querySelector('h1')?.textContent || '', body: text,
     photoWidths: [...$('#article').querySelectorAll('img')].map(img => img.naturalWidth),
     links: article.querySelectorAll('.post-related a').length,
-    symbols: /[♡♥★☆✦✧→※◆▶☺✳]/u.test(article.textContent),
+    symbols: /[♡♥★☆✦✧→※◆▶☺✳]/u.test(text),
     dividers: article.querySelectorAll('hr').length, quote: article.querySelector('blockquote')?.textContent || '',
     tables: article.querySelectorAll('table').length, tags: article.querySelector('.post-tags')?.textContent || ''
   });
+  reportSeo(text,article.querySelector('h1')?.textContent||'');
+  scoreBoard(results);
   $('#posting-checklist').hidden = false;
   const basic = ['title', 'body', 'photos'];
   $('#basic-count').textContent = `기본 ${basic.filter(key => results[key].done).length}/3`;
-  $('#length-status').textContent = results.body.detail + (results.body.done ? ' · 분량 기준 충족' : ' · 분량을 채우려면 실제 방문 경험을 더 적어주세요.');
+  const n=results.body.characters;
+  $('#length-status').textContent=results.body.detail+(results.body.done?' · 목표 충족':n>2500?' · '+(n-2500)+'자 이상 줄여 주세요.':' · '+(2000-n)+'자 부족해요. 주문 이유나 식감, 아쉬웠던 점을 더 적어 보세요.');
   $('#basic-checks').replaceChildren(); $('#extra-checks').replaceChildren();
   for (const [key, label, type, help] of checklistItems) {
     const row = el('div', 'check-row'); const title = el('span', 'check-name', label); const detail = el('small', '', help);
@@ -450,14 +478,28 @@ function updateChecklist() {
       const state = el('span', 'check-state', result.done ? '확인' : basic.includes(key) ? '보완' : '선택');
       row.append(title, state, el('small', '', result.detail + ' · ' + help));
     } else {
-      const box = el('input'); box.type = 'checkbox'; box.checked = manualChecks.has(key); box.setAttribute('aria-label', label + ' 네이버에서 확인 완료');
-      box.onchange = () => { box.checked ? manualChecks.add(key) : manualChecks.delete(key); };
-      const wrap = el('label', 'manual-check'); wrap.append(box, document.createTextNode(label)); row.append(wrap, el('span', 'check-state', '네이버에서 확인'), detail);
+      row.append(title,el('span','check-state','네이버에서 확인'),detail);
+    }
+    if(!basic.includes(key)){
+      const ctl=el('select','check-choice'), auto=type==='auto';
+      ctl.setAttribute('aria-label',label+' 적용 상태');
+      ctl.add(new Option(auto?(results[key].done?'자동 완료':'자동 점검'):'미완료','pending'));
+      if(!auto)ctl.add(new Option('완료','done'));
+      ctl.add(new Option('해당 없음','skip'));
+      ctl.value=excluded.has(key)?'skip':manualChecks.has(key)?'done':'pending';
+      const refresh=()=>row.classList.toggle('done',ctl.value!=='skip'&&(auto?results[key].done:ctl.value==='done'));
+      ctl.onchange=()=>{
+        ctl.value==='skip'?excluded.add(key):excluded.delete(key);
+        ctl.value==='done'?manualChecks.add(key):manualChecks.delete(key);
+        refresh();scoreBoard(results);
+      };
+      row.querySelector('.check-state').replaceWith(ctl);refresh();
     }
     (basic.includes(key) ? $('#basic-checks') : $('#extra-checks')).append(row);
   }
 }
 let checklistTimer;
+function scheduleChecklist(){clearTimeout(checklistTimer);checklistTimer=setTimeout(updateChecklist,120);}
 $('#article').addEventListener('input', () => { invalidateCopyParts(); clearTimeout(checklistTimer); checklistTimer = setTimeout(updateChecklist, 150); });
 form.onsubmit = async event => {
   event.preventDefault();
@@ -477,6 +519,20 @@ form.onsubmit = async event => {
   const before = fieldsets.map(n => n.disabled); fieldsets.forEach(n => n.disabled = true);
   $('#generate').textContent = data.mode === 'ai' ? '✧ 사진과 메모로 방문기를 쓰고 있어요…' : '✧ 방문 기록을 모으고 있어요…';
   try {
+    if (data.mode === 'ai') {
+      for (const p of data.photos) {
+        if (p.image.length <= 170000) continue;
+        const photo = new Image(); photo.src = p.image; await photo.decode();
+        const c = document.createElement('canvas');
+        for (const side of [680,512,384]) {
+          const ratio = Math.min(1,side/Math.max(photo.width,photo.height));
+          c.width=Math.max(1,Math.round(photo.width*ratio));c.height=Math.max(1,Math.round(photo.height*ratio));
+          c.getContext('2d').drawImage(photo,0,0,c.width,c.height);
+          p.image=c.toDataURL('image/jpeg',0.7);
+          if(p.image.length<=170000) break;
+        }
+      }
+    }
     const result = await api('/api/generate', data);
     outputPhotos = snapshot; draft = result; renderDraft(result); selectPost(postKey);
     document.querySelectorAll('.step').forEach(s => s.classList.add('current'));
@@ -485,7 +541,7 @@ form.onsubmit = async event => {
   } catch (e) { toast(e.message === 'Failed to fetch' ? '앱 서버에 연결하지 못했어요. 실행 상태를 확인해주세요.' : e.message, true); }
   finally {
     busy = false; fieldsets.forEach((n, i) => n.disabled = before[i]);
-    $('#generate').replaceChildren(el('span', '', '✧'), document.createTextNode(' 방문기 초안 만들기 '), el('span', '', '→'));
+    $('#generate').replaceChildren(el('span', '', '✧'), document.createTextNode(' 네 채널 초안 만들기 '), el('span', '', '→'));
   }
 };
 function exportArticle() {
@@ -656,6 +712,7 @@ $('#download').onclick = () => {
   const css = doc.createElement('style'); css.textContent = 'body{max-width:760px;margin:40px auto;padding:0 22px;font-family:system-ui,sans-serif;color:#303b30;line-height:2}img{width:100%;height:auto;margin:20px 0}p,blockquote{white-space:pre-wrap;overflow-wrap:anywhere}h1{font-size:26px;line-height:1.6}h2{font-size:19px;margin-top:35px}.post-info{padding:20px;background:#f3f6ed}.post-tags{color:#547448}.post-disclosure{font-size:12px;color:#777}.post-quote{margin:35px 0;padding:18px 24px;border-left:3px solid #9eae8d;background:#f8f8f3;font-size:18px}.post-divider{border:0;border-top:1px solid #dfe5d7;margin:36px auto;width:70%}.photo-caption{color:#7b8374;font-size:12px;text-align:center}[data-template=warm]>h1{text-align:center}[data-template=warm]>.post-quote{text-align:center;border-left:0;border-top:1px solid #dfe5d7;border-bottom:1px solid #dfe5d7}'; css.textContent += 'table{border-collapse:collapse;width:100%;margin:20px 0}th,td{border:1px solid #dfe5d7;padding:12px;white-space:pre-wrap;text-align:left;vertical-align:top}th{background:#f3f6ed;font-weight:600}'; doc.head.append(css);
   if (articleTypography(copy.dataset.fontStyle)?.webFont) loadArticleFonts(doc);
   styleExportedArticle(copy);
+  copy.dataset.review=JSON.stringify({seo:draft.seo,manual:[...manualChecks],excluded:[...excluded]});
   doc.body.append(copy);
   if(draft.social){
     const extras=doc.createElement('details');
@@ -747,8 +804,15 @@ $('#restore-file').onchange = async event => {
     $('#draft-mode').textContent = '불러온 방문기';
     syncCopyButtons();
     $('#add-divider').disabled = false; $('#add-draft-photo').disabled = false; $('#draft-edit-status').textContent = ''; $('#download').disabled = false; $('#photo-zip').disabled = !photos.length;
-    manualChecks.clear(); renderPhotos(); updateChecklist();
-    article.querySelectorAll('img').forEach(img => img.addEventListener('load', updateChecklist, {once:true}));
+    manualChecks.clear();excluded=new Set(optional);
+    try{
+      const state=JSON.parse(source.dataset.review||'{}');
+      if(Array.isArray(state.seo))draft.seo=state.seo.filter(w=>typeof w==='string').slice(0,3);
+      if(Array.isArray(state.manual))state.manual.forEach(k=>manualChecks.add(k));
+      if(Array.isArray(state.excluded))excluded=new Set(state.excluded.filter(k=>!['title','photos','body'].includes(k)));
+    }catch{}
+    renderPhotos(); updateChecklist();
+    article.querySelectorAll('img').forEach(img => img.addEventListener('load', scheduleChecklist, {once:true}));
     $('#photo-status').textContent = '저장한 글의 사진을 복원했어요. 새 초안을 만들면 현재 글이 바뀝니다.';
     toast('저장한 글과 사진을 불러왔어요. 바로 수정하거나 복사할 수 있어요.');
   } catch (e) { toast(e.message || '저장 파일을 읽지 못했어요.', true); }
@@ -806,10 +870,10 @@ $('#draft-photo-file').onchange = async event => {
   importing = true;
   $('#draft-edit-status').textContent = '사진을 준비하고 있어요…';
   try {
-    const { added, errors } = await readPhotos(files, 20 - previewArticle.querySelectorAll('img').length);
+    const { added, errors } = await readPhotos(files, 50 - previewArticle.querySelectorAll('img').length);
     const nodes = added.flatMap(p => {
       const img = el('img'); img.alt = '추가한 방문 사진'; if (p.name) img.dataset.name = p.name;
-      img.addEventListener('load', updateChecklist, { once: true });
+      img.addEventListener('load', scheduleChecklist, { once: true });
       img.src = p.image;
       return [img, photoActions(img)];
     });

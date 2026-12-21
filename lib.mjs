@@ -37,7 +37,7 @@ export function createAiLimiter({dailyLimit=100,minuteLimit=10,concurrency=2,now
 
 export function validateDraft(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('입력 형식이 올바르지 않습니다.');
-  const limits = { name: 100, region: 100, url: 2048, address: 500, hours: 500, parking: 500, menu: 2000, visit: 3000, good: 4000, bad: 2000, companion: 100, disclosure: 200, keywords: 500, highlight: 300, relatedUrl: 2048 };
+  const limits = { name: 100, region: 100, url: 2048, address: 500, hours: 500, parking: 500, menu: 2000, visit: 3000, good: 4000, bad: 2000, companion: 100, disclosure: 200, keywords: 500, mainKey: 60, subKey: 60, relatedKey: 60, highlight: 300, relatedUrl: 2048 };
   const out = {};
   for (const [key, limit] of Object.entries(limits)) {
     out[key] = typeof data[key] === 'string' ? data[key].trim() : '';
@@ -53,7 +53,7 @@ export function validateDraft(data) {
     out.relatedUrl=url.href;
   }
   const photos = Array.isArray(data.photos) ? data.photos : [];
-  if (photos.length > 20) throw new Error('사진은 최대 20장까지 넣을 수 있어요.');
+  if (photos.length > 50) throw new Error('사진은 최대 50장까지 넣을 수 있어요.');
   out.photos = photos.map(p => {
     const caption = typeof p.caption === 'string' ? p.caption.trim().slice(0, 500) : '';
     const image = typeof p.image === 'string' ? p.image : '';
@@ -95,7 +95,7 @@ export function memoDraft(d) {
 export function validateResult(r, photoCount) {
   if (!r || !Array.isArray(r.titles) || r.titles.length < 1 || !Array.isArray(r.sections)) throw new Error('AI 응답 형식을 읽지 못했어요. 다시 시도해주세요.');
   const string = (x, max = 20000) => typeof x === 'string' ? x.slice(0,max) : '';
-  const sections = r.sections.slice(0,40).map(s => ({ heading: string(s.heading,200), text: string(s.text), caption: string(s.caption,160), photoIndex: Number.isInteger(s.photoIndex) && s.photoIndex >= 0 && s.photoIndex < photoCount ? s.photoIndex : null }));
+  const sections = r.sections.slice(0,80).map(s => ({ heading: string(s.heading,200), text: string(s.text), caption: string(s.caption,160), photoIndex: Number.isInteger(s.photoIndex) && s.photoIndex >= 0 && s.photoIndex < photoCount ? s.photoIndex : null }));
   const linkedPhotos = new Map();
   for (const section of sections) {
     if (section.photoIndex === null) continue;
@@ -152,4 +152,47 @@ export function socialDrafts(d, ai = {}) {
     carrot: body(field('carrot', 1800) || join(where+' 다녀온 이야기 남겨요.',d.visit,d.menu,d.good,d.bad,d.parking && '주차 · '+d.parking,'이 근처에서 기억에 남는 곳이 있다면 알려 주세요.')),
     threads: body(field('threads', 450) || join(where, brief, '여러분은 어떤 순간에 그 가게가 다시 생각나세요?'))
   };
+}
+export function seoFor(d){
+  const menu=d.menu.split(/[,·\n\/]/)[0].replace(/\s*\d[\d,]*\s*원.*$/,'').trim().slice(0,22);
+  const main=d.mainKey||d.name;
+  const sub=d.subKey||[d.region,menu||'방문 후기'].filter(Boolean).join(' ');
+  const related=d.relatedKey||d.keywords.split(/[,#\n]/).map(s=>s.trim()).find(Boolean)||[d.region,d.name].filter(Boolean).join(' ');
+  return [main,sub,related];
+}
+export function finishSeo(result,d){
+  const seo=seoFor(d);
+  const unique=[...new Set([...seo,d.name])].filter(w=>!seo.some(t=>w!==t&&t.includes(w)));
+  const phrase=unique.join(' · ');
+  const labels=['직접 다녀온 이야기','내가 기억하고 싶은 순간','방문 전에 궁금했던 것들','사진으로 남긴 하루','다녀와서 남기는 솔직한 기록','첫인상부터 돌아보는 방문기','그날 가장 기억에 남은 점','가기 전에 읽어볼 후기','한눈에 보는 방문 포인트','직접 보고 느낀 점','나의 하루 기록','방문 전 참고할 이야기','그날의 분위기를 돌아보며','짧은 메모에서 시작한 후기','어떤 곳이었을까'];
+  if(d.menu)labels.unshift('주문한 메뉴와 방문 소감');
+  if(d.bad)labels.unshift('좋았던 점과 아쉬웠던 점');
+  if(d.parking)labels.unshift('방문 전에 확인한 주차 정보');
+  const titles=[...result.titles.filter(t=>t.trim()).map(t=>[...unique.filter(w=>!t.includes(w)),t].join(' · ')),...labels.flatMap(t=>[phrase+' | '+t,t+' · '+phrase])];
+  const tags=[...new Set([...result.hashtags.split(/\s+/).filter(w=>w.startsWith('#')),...seo.map(w=>'#'+w.replace(/[^\p{L}\p{N}]/gu,''))])].filter(w=>w.length>1).slice(0,12);
+  return {...result,seo,titles:[...new Set(titles)].slice(0,30),hashtags:tags.join(' ')};
+}
+export function draftLength(r){
+  const text=[r.intro,r.pullQuote,r.infoRows?.length?'방문 전에 알아두면 좋은 것들':'',...(r.infoRows||[]).flat(),...r.sections.flatMap(s=>[s.heading,s.caption,s.text]),r.template==='calm'?'짧은 총평':'이날의 기록을 마치며',r.closing,r.relatedUrl?'함께 읽으면 좋은 방문기':''];
+  return text.join('').replace(/\s/g,'').length;
+}
+export function reviseText(r,paragraphs){
+  if(!Array.isArray(paragraphs))return r;
+  const blocks=paragraphs.filter(p=>typeof p==='string'&&p.trim()).map(p=>p.trim());
+  const next={...r,sections:r.sections.map(s=>({...s,text:''}))};
+  const fixed=draftLength(next);
+  const distance=n=>Math.max(0,2000-n,n-2500);
+  if(!blocks.length||fixed>=2500)return r;
+  const selected=[];
+  let n=fixed;
+  for(const p of blocks){
+    const len=p.replace(/\s/g,'').length;
+    if(n+len>2500)continue;
+    selected.push(p);n+=len;
+    if(n>=2240)break;
+  }
+  if(distance(n)>=distance(draftLength(r)))return r;
+  while(next.sections.length<selected.length)next.sections.push({photoIndex:null,heading:'',caption:'',text:''});
+  selected.forEach((text,i)=>{next.sections[Math.floor(i*next.sections.length/selected.length)].text=text;});
+  return next;
 }
