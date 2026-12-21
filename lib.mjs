@@ -196,3 +196,21 @@ export function reviseText(r,paragraphs){
   selected.forEach((text,i)=>{next.sections[Math.floor(i*next.sections.length/selected.length)].text=text;});
   return next;
 }
+
+export function addDetails(draft,additions){
+  const r={...draft,sections:draft.sections.map(s=>({...s}))};
+  if(!r.sections.length)r.sections.push({heading:'',text:'',caption:'',photoIndex:null});
+  const seen=new Set([r.intro,r.closing,...r.sections.map(s=>s.text)].map(s=>s?.trim()));
+  let count=draftLength(r);
+  for(const part of additions){
+    if(count>=2220)break;
+    const text=typeof part?.text==='string'?part.text.trim():'';
+    if(!text||seen.has(text)||!Number.isInteger(part.after)||!r.sections[part.after]) continue;
+    const length=text.replace(/\s/g,'').length;
+    if(count+length>2500)continue;
+    const s=r.sections[part.after];
+    s.text=[s.text,text].filter(Boolean).join('\n\n');
+    count+=length;seen.add(text);
+  }
+  return r;
+}

@@ -30,3 +30,14 @@ test('all 30 titles use chosen keywords and counts exclude spaces',()=>{
   assert.ok(d.titles.every(t=>d.seo.every(w=>t.includes(w))));
   assert.deepEqual(searchStats('성수 카페 '+ '가 '.repeat(296)+'성수 카페','',d.seo).details[1].gaps,[300]);
 });
+
+test('supplement only relevant sections, preserve photos and reject duplicates',async()=>{
+ const {addDetails}=await import('../lib.mjs');
+ const r={intro:'도입',closing:'마무리',sections:[{photoIndex:0,text:'가'.repeat(1620)}]};
+ const p=Array.from({length:12},(_,i)=>({after:0,text:String(i)+'나'.repeat(95)}));
+ const result=addDetails(r,[p[0],{after:99,text:'잘못된 문단'},...p]);
+ assert.ok(draftLength(result)>=2000&&draftLength(result)<=2500);
+ assert.equal(result.sections.length,1);assert.equal(result.sections[0].photoIndex,0);
+ assert.equal(result.sections[0].text.split(p[0].text).length,2);
+ assert.equal(r.sections[0].text.length,1620);
+});
