@@ -50,6 +50,17 @@ export function readiness(results,manual,excluded){
   const done=relevant.filter(([key,,type])=>type==='auto'?results[key]?.done:manual.has(key)).length;
   return {done,total:relevant.length,score:Math.round(done*100/Math.max(1,relevant.length))};
 }
+export function parseBodyKeywords(value) {
+  if (typeof value !== 'string') return [];
+  const terms = value.slice(0, 500).split(/[,，#\r\n]+/).map(term => term.trim().replace(/\s+/g, ' '));
+  return [...new Set(terms.filter(Boolean))];
+}
+
+export function bodyKeywordCounts(paragraphs, keywords) {
+  const text = paragraphs.map(p => p.replace(/\s+/g, ' ')).join('\n');
+  return keywords.map(word => ({ word, count: text.split(word).length - 1 }));
+}
+
 export function searchStats(body,title,keywords){
   const words=keywords.filter(Boolean);
   const details=words.map(word=>{

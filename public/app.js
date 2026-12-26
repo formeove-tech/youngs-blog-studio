@@ -1,5 +1,5 @@
 import { articleText, pngBlob, zipFiles, prepareClipboardParts, naverImageUrls, matchNaverPhotos, photoFingerprint, applyNaverImages } from './export.js';
-import { checklistItems, evaluateChecklist, readiness, searchStats } from './naver-checklist.js';
+import { checklistItems, evaluateChecklist, readiness, searchStats, parseBodyKeywords, bodyKeywordCounts } from './naver-checklist.js';
 import { photoTime } from './photo-time.js';
 import { articleTypography, loadArticleFonts, styleExportedArticle } from './typography.js';
 const $ = s => document.querySelector(s);
@@ -25,6 +25,23 @@ function scoreBoard(results){
   $('#score').textContent='작성 준비도 '+score+'점 · '+done+'/'+total+' 완료';
   $('#score-bar').value=score;
 }
+function reportBodyKeywords(article) {
+  const panel = $('#body-keyword-stats');
+  const words = draft.bodyKeywords || [];
+  panel.hidden = !words.length;
+  if (panel.hidden) return;
+  const paragraphs = [...article.querySelectorAll(':scope > p')]
+    .filter(p => !p.matches('.post-tags,.post-related,.post-disclosure,.post-info,.photo-caption,.export-ignore'))
+    .map(p => p.innerText || p.textContent);
+  const counts = bodyKeywordCounts(paragraphs, words);
+  const used = counts.filter(item => item.count).length;
+  const list = el('div', 'keyword-counts');
+  for (const { word, count } of counts) {
+    list.append(el('span', count ? '' : 'unused', word + (count ? ' · ' + count + '회' : ' · 미사용')));
+  }
+  panel.replaceChildren(el('strong', '', '본문 키워드 ' + used + '/' + words.length + '개 사용'), list,
+    el('small', '', '본문 문장만 집계해요. 경험과 맞지 않는 표현은 빼도 괜찮아요.'));
+}
 function reportSeo(text,title) {
   const panel=$('#seo-stats');
   panel.hidden=!draft.seo;
@@ -36,7 +53,7 @@ function reportSeo(text,title) {
     if(i===1&&gaps.length)panel.append(el('small','','서브 간격 · '+gaps.slice(0,12).join(' / ')+'자'));
   });
   panel.append(el('small','','20회 이상 반복된 단어(추정) · '+(frequent.map(([w,n])=>w+' '+n+'회').join(', ')||'없음')));
-  panel.append(el('small','','메인 7~9회, 서브 약 300자 간격은 편집 참고치예요. 중첩된 표현도 세며, 자연스러운 문장을 우선하세요.'));
+  if (!draft.bodyKeywords?.length) panel.append(el('small','','메인 7~9회, 서브 약 300자 간격은 편집 참고치예요. 중첩된 표현도 세며, 자연스러운 문장을 우선하세요.'));
 }
 function toast(message, error = false) {
   $('#toast').textContent = message;
@@ -463,6 +480,7 @@ function updateChecklist() {
     dividers: article.querySelectorAll('hr').length, quote: article.querySelector('blockquote')?.textContent || '',
     tables: article.querySelectorAll('table').length, tags: article.querySelector('.post-tags')?.textContent || ''
   });
+  reportBodyKeywords(article);
   reportSeo(text,article.querySelector('h1')?.textContent||'');
   scoreBoard(results);
   $('#posting-checklist').hidden = false;
@@ -712,7 +730,7 @@ $('#download').onclick = () => {
   const css = doc.createElement('style'); css.textContent = 'body{max-width:760px;margin:40px auto;padding:0 22px;font-family:system-ui,sans-serif;color:#303b30;line-height:2}img{width:100%;height:auto;margin:20px 0}p,blockquote{white-space:pre-wrap;overflow-wrap:anywhere}h1{font-size:26px;line-height:1.6}h2{font-size:19px;margin-top:35px}.post-info{padding:20px;background:#f3f6ed}.post-tags{color:#547448}.post-disclosure{font-size:12px;color:#777}.post-quote{margin:35px 0;padding:18px 24px;border-left:3px solid #9eae8d;background:#f8f8f3;font-size:18px}.post-divider{border:0;border-top:1px solid #dfe5d7;margin:36px auto;width:70%}.photo-caption{color:#7b8374;font-size:12px;text-align:center}[data-template=warm]>h1{text-align:center}[data-template=warm]>.post-quote{text-align:center;border-left:0;border-top:1px solid #dfe5d7;border-bottom:1px solid #dfe5d7}'; css.textContent += 'table{border-collapse:collapse;width:100%;margin:20px 0}th,td{border:1px solid #dfe5d7;padding:12px;white-space:pre-wrap;text-align:left;vertical-align:top}th{background:#f3f6ed;font-weight:600}'; doc.head.append(css);
   if (articleTypography(copy.dataset.fontStyle)?.webFont) loadArticleFonts(doc);
   styleExportedArticle(copy);
-  copy.dataset.review=JSON.stringify({seo:draft.seo,manual:[...manualChecks],excluded:[...excluded]});
+  copy.dataset.review=JSON.stringify({seo:draft.seo,bodyKeywords:draft.bodyKeywords,manual:[...manualChecks],excluded:[...excluded]});
   doc.body.append(copy);
   if(draft.social){
     const extras=doc.createElement('details');
@@ -742,7 +760,7 @@ $('#reset').onclick = () => {
   $('#draft-mode').textContent = '미리보기'; $('#photo-status').textContent = ''; $('#place-status').className = 'field-help'; $('#place-status').textContent = placeHelp;
   document.querySelectorAll('.step').forEach((s, i) => s.classList.toggle('current', i === 0)); window.scrollTo({ top: 0, behavior: 'smooth' });
 };
-window.addEventListener('beforeunload', event => { if (photos.length || draft || $('#name').value || $('#visit').value || $('#good').value) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('beforeunload', event => { if (photos.length || draft || $('#name').value || $('#visit').value || $('#good').value || $('#body-keywords').value) { event.preventDefault(); event.returnValue = ''; } });
 fetch('/api/health').then(r => r.json()).then(data => {
   serverAi = data.aiConfigured;
   $('#ai-status').textContent = serverAi ? '코드 없이 바로 사용 · 사진 분석과 네 채널 작성' : '운영자 연결 준비 중 · 지금은 메모 모드를 이용해주세요';
@@ -807,10 +825,14 @@ $('#restore-file').onchange = async event => {
     manualChecks.clear();excluded=new Set(optional);
     try{
       const state=JSON.parse(source.dataset.review||'{}');
+      if (Array.isArray(state.bodyKeywords)) {
+        draft.bodyKeywords = parseBodyKeywords(state.bodyKeywords.filter(w => typeof w === 'string').join(','));
+      }
       if(Array.isArray(state.seo))draft.seo=state.seo.filter(w=>typeof w==='string').slice(0,3);
       if(Array.isArray(state.manual))state.manual.forEach(k=>manualChecks.add(k));
       if(Array.isArray(state.excluded))excluded=new Set(state.excluded.filter(k=>!['title','photos','body'].includes(k)));
     }catch{}
+    $('#body-keywords').value = (draft.bodyKeywords || []).join(',');
     renderPhotos(); updateChecklist();
     article.querySelectorAll('img').forEach(img => img.addEventListener('load', scheduleChecklist, {once:true}));
     $('#photo-status').textContent = '저장한 글의 사진을 복원했어요. 새 초안을 만들면 현재 글이 바뀝니다.';

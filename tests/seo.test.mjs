@@ -41,3 +41,23 @@ test('supplement only relevant sections, preserve photos and reject duplicates',
  assert.equal(result.sections[0].text.split(p[0].text).length,2);
  assert.equal(r.sections[0].text.length,1620);
 });
+
+test('본문 키워드는 표현 단위로 정리하고 메모, 검색어, 제목, 태그를 바꾸지 않는다',()=>{
+  const input={name:'동네식당',visit:'점심에 다녀왔어요.',keywords:'기존태그'};
+  const original=validateDraft(input);
+  const next=validateDraft({...input,bodyKeywords:' #순천  점심,  돼지국밥\n순천 점심，#들깨가루,, '});
+  assert.deepEqual(original.bodyKeywords,[]);
+  assert.deepEqual(next.bodyKeywords,['순천 점심','돼지국밥','들깨가루']);
+  const before=finishSeo(memoDraft(original),original);
+  const after=finishSeo(memoDraft(next),next);
+  assert.deepEqual(after.bodyKeywords,next.bodyKeywords);
+  assert.deepEqual({...after,bodyKeywords:[]},before);
+  assert.throws(()=>validateDraft({...input,bodyKeywords:'가'.repeat(501)}),/너무 깁니다/);
+});
+
+test('본문 표현은 문단 안에서만 세고 미사용과 반복을 구분한다',async()=>{
+  const {bodyKeywordCounts}=await import('../public/naver-checklist.js');
+  assert.deepEqual(bodyKeywordCounts(['순천  점심으로 국밥을 먹었어요. 순천','점심 국밥'],['순천 점심','국밥','들깨가루']),[
+    {word:'순천 점심',count:1},{word:'국밥',count:2},{word:'들깨가루',count:0}
+  ]);
+});

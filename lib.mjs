@@ -1,4 +1,6 @@
 
+import { parseBodyKeywords } from './public/naver-checklist.js';
+
 const TONE_RULES = Object.freeze({
   friendly: '친근한 존댓말: ~했어요, ~더라고요처럼 편하게 이야기한다. 웃음 표현과 이모지는 과하게 쓰지 않는다.',
   calm: '담백한 기록체: ~했습니다, ~이었습니다처럼 차분한 존댓말로 쓴다. 이모지와 웃음 표현을 넣지 않는다.',
@@ -37,12 +39,13 @@ export function createAiLimiter({dailyLimit=100,minuteLimit=10,concurrency=2,now
 
 export function validateDraft(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('입력 형식이 올바르지 않습니다.');
-  const limits = { name: 100, region: 100, url: 2048, address: 500, hours: 500, parking: 500, menu: 2000, visit: 3000, good: 4000, bad: 2000, companion: 100, disclosure: 200, keywords: 500, mainKey: 60, subKey: 60, relatedKey: 60, highlight: 300, relatedUrl: 2048 };
+  const limits = { name: 100, region: 100, url: 2048, address: 500, hours: 500, parking: 500, menu: 2000, visit: 3000, good: 4000, bad: 2000, companion: 100, disclosure: 200, keywords: 500, bodyKeywords: 500, mainKey: 60, subKey: 60, relatedKey: 60, highlight: 300, relatedUrl: 2048 };
   const out = {};
   for (const [key, limit] of Object.entries(limits)) {
     out[key] = typeof data[key] === 'string' ? data[key].trim() : '';
     if (out[key].length > limit) throw new Error('입력 내용이 너무 깁니다: ' + key);
   }
+  out.bodyKeywords = parseBodyKeywords(out.bodyKeywords);
   if (!out.name) throw new Error('가게 이름을 입력해주세요.');
   if (!out.good && !out.visit) throw new Error('방문 계기나 좋았던 점을 한 가지 이상 적어주세요.');
   out.template = data.template === 'calm' ? 'calm' : 'warm';
@@ -170,7 +173,7 @@ export function finishSeo(result,d){
   if(d.parking)labels.unshift('방문 전에 확인한 주차 정보');
   const titles=[...result.titles.filter(t=>t.trim()).map(t=>[...unique.filter(w=>!t.includes(w)),t].join(' · ')),...labels.flatMap(t=>[phrase+' | '+t,t+' · '+phrase])];
   const tags=[...new Set([...result.hashtags.split(/\s+/).filter(w=>w.startsWith('#')),...seo.map(w=>'#'+w.replace(/[^\p{L}\p{N}]/gu,''))])].filter(w=>w.length>1).slice(0,12);
-  return {...result,seo,titles:[...new Set(titles)].slice(0,30),hashtags:tags.join(' ')};
+  return {...result,seo,bodyKeywords:d.bodyKeywords,titles:[...new Set(titles)].slice(0,30),hashtags:tags.join(' ')};
 }
 export function draftLength(r){
   const text=[r.intro,r.pullQuote,r.infoRows?.length?'방문 전에 알아두면 좋은 것들':'',...(r.infoRows||[]).flat(),...r.sections.flatMap(s=>[s.heading,s.caption,s.text]),r.template==='calm'?'짧은 총평':'이날의 기록을 마치며',r.closing,r.relatedUrl?'함께 읽으면 좋은 방문기':''];

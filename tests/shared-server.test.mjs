@@ -20,6 +20,17 @@ test('공유 서버는 사용자 키를 무시하고 서버 키를 사용하며 
    if(!body.messages[1].content[0].image_url.url.startsWith('data:image/png;base64,')) throw new Error('Image missing');
    return Response.json({choices:[{message:{content:JSON.stringify({name:'캡처 가게',address:'확인된 주소',hours:'',parking:'',extra:'버릴 필드'})}}]});
   }
+  const system=body.messages[0].content;
+  const message=body.messages[1].content;
+  const input=JSON.parse(typeof message==='string'?message:message[0].text);
+  if(input.name==='키워드 테스트'){
+   if(!system.includes('bodyKeywords')||system.includes('들깨가루')||input.bodyKeywords.join('|')!=='들깨가루|돼지국밥') throw new Error('Keyword context missing or misplaced');
+   const reply=record=>Response.json({choices:[{message:{content:JSON.stringify(record)}}]});
+   if(system.includes('아직 나오지 않은 표현')) return reply({addition1:{after:0,text:'들깨가루를 넣었어요.'}});
+   if(system.includes('줄인 뒤에도')) return reply({paragraphs:['들깨가루를 넣은 돼지국밥을 먹었어요.'+'가'.repeat(2070)]});
+   if(!system.includes('본문용 표현 목록')) throw new Error('Instruction missing');
+   return reply({titles:['제목'],sections:[{text:'돼지국밥을 먹었어요.'+'나'.repeat(input.tone==='calm'?2600:0)}],hashtags:''});
+  }
   if(!body.messages[0].content.includes('일상 방문기형')) throw new Error('Style missing');
   return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({titles:['테스트 방문기'],intro:'메모로 쓴 방문기예요.',sections:[],closing:'잘 다녀왔어요.',hashtags:'#테스트'})}}]}),{headers:{'Content-Type':'application/json'}});
  };`);
@@ -32,6 +43,16 @@ test('공유 서버는 사용자 키를 무시하고 서버 키를 사용하며 
   const health=await (await fetch(base+'/api/health')).json();assert.equal(health.aiConfigured,true);assert.equal(Object.keys(health).length,2);
   const r=await fetch(base+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://studio.example.com'},body:JSON.stringify({name:'테스트',visit:'방문했어요.',mode:'ai',apiKey:'test-client-key-ignored'})});
   assert.equal(r.status,200);const text=await r.text();assert.doesNotMatch(text,/test-server-only-key|test-client-key-ignored/);assert.equal(JSON.parse(text).mode,'ai');
+  for(const tone of ['friendly','calm']){
+   const resp=await fetch(base+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    name:'키워드 테스트',visit:'국밥에 들깨를 넣었어요.',mode:'ai',tone,bodyKeywords:'들깨가루, 돼지국밥, 들깨가루'
+   })});
+   assert.equal(resp.status,200);
+   const article=await resp.json();
+   assert.deepEqual(article.bodyKeywords,['들깨가루','돼지국밥']);
+   assert.match(article.sections[0].text,/들깨가루/);
+   assert.match(article.sections[0].text,/돼지국밥/);
+  }
   const place=await fetch(base+'/api/place',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://naver.me/FEgq4aSn'})});
   assert.equal(place.status,200);
   const venue=await place.json();
