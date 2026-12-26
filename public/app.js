@@ -1,3 +1,4 @@
+import { bindOriginal, socialPhotoEditor } from './social-photos.js';
 import { articleText, pngBlob, zipFiles, prepareClipboardParts, naverImageUrls, matchNaverPhotos, photoFingerprint, applyNaverImages } from './export.js';
 import { checklistItems, evaluateChecklist, readiness, searchStats, parseBodyKeywords, bodyKeywordCounts } from './naver-checklist.js';
 import { photoTime } from './photo-time.js';
@@ -160,7 +161,7 @@ async function readPhotos(files, slots) {
   const added = [], errors = [];
   for (const file of files) {
     if (added.length >= slots) { errors.push('사진은 최대 50장까지 등록할 수 있어요.'); break; }
-    try { added.push({ image: await imageData(file), caption: '', time: await photoTime(file), name: file.name }); }
+    try { added.push({ file, image: await imageData(file), caption: '', time: await photoTime(file), name: file.name }); }
     catch (e) { errors.push(file.name + ': ' + (e.message || '사진을 읽을 수 없어요.')); }
   }
   return { added: added.sort(comparePhotoTimes), errors };
@@ -516,7 +517,7 @@ function renderDraft(data) {
   for (const section of data.sections) {
     if (section.heading) article.append(editable('h2', '', section.heading));
     if (Number.isInteger(section.photoIndex) && outputPhotos[section.photoIndex]) {
-      const img = el('img'); img.src = outputPhotos[section.photoIndex].image; img.alt = outputPhotos[section.photoIndex].caption || `방문 사진 ${section.photoIndex + 1}`; if (outputPhotos[section.photoIndex].name) img.dataset.name = outputPhotos[section.photoIndex].name; article.append(img);
+      const img = el('img'); bindOriginal(img, outputPhotos[section.photoIndex].file); img.src = outputPhotos[section.photoIndex].image; img.alt = outputPhotos[section.photoIndex].caption || `방문 사진 ${section.photoIndex + 1}`; if (outputPhotos[section.photoIndex].name) img.dataset.name = outputPhotos[section.photoIndex].name; article.append(img);
       img.addEventListener('load', scheduleChecklist, { once: true });
       if (section.caption) article.append(editable('p', 'photo-caption', section.caption, '사진 한 줄 설명'));
       article.append(photoActions(img));
@@ -794,7 +795,7 @@ $('#download').onclick = () => {
   const css = doc.createElement('style'); css.textContent = 'body{max-width:760px;margin:40px auto;padding:0 22px;font-family:system-ui,sans-serif;color:#303b30;line-height:2}img{width:100%;height:auto;margin:20px 0}p,blockquote{white-space:pre-wrap;overflow-wrap:anywhere}h1{font-size:26px;line-height:1.6}h2{font-size:19px;margin-top:35px}.post-info{padding:20px;background:#f3f6ed}.post-tags{color:#547448}.post-disclosure{font-size:12px;color:#777}.post-quote{margin:35px 0;padding:18px 24px;border-left:3px solid #9eae8d;background:#f8f8f3;font-size:18px}.post-divider{border:0;border-top:1px solid #dfe5d7;margin:36px auto;width:70%}.photo-caption{color:#7b8374;font-size:12px;text-align:center}[data-template=warm]>h1{text-align:center}[data-template=warm]>.post-quote{text-align:center;border-left:0;border-top:1px solid #dfe5d7;border-bottom:1px solid #dfe5d7}'; css.textContent += 'table{border-collapse:collapse;width:100%;margin:20px 0}th,td{border:1px solid #dfe5d7;padding:12px;white-space:pre-wrap;text-align:left;vertical-align:top}th{background:#f3f6ed;font-weight:600}'; doc.head.append(css);
   if (articleTypography(copy.dataset.fontStyle)?.webFont) loadArticleFonts(doc);
   styleExportedArticle(copy);
-  copy.dataset.review=JSON.stringify({seo:draft.seo,bodyKeywords:draft.bodyKeywords,manual:[...manualChecks],excluded:[...excluded]});
+  copy.dataset.review=JSON.stringify({photoChoices:channelPhotos.save(),seo:draft.seo,bodyKeywords:draft.bodyKeywords,manual:[...manualChecks],excluded:[...excluded]});
   doc.body.append(copy);
   if(draft.social){
     const extras=doc.createElement('details');
@@ -889,6 +890,7 @@ $('#restore-file').onchange = async event => {
     manualChecks.clear();excluded=new Set(optional);
     try{
       const state=JSON.parse(source.dataset.review||'{}');
+      channelPhotos.restore(state.photoChoices);
       if (Array.isArray(state.bodyKeywords)) {
         draft.bodyKeywords = parseBodyKeywords(state.bodyKeywords.filter(w => typeof w === 'string').join(','));
       }
@@ -959,12 +961,15 @@ $('#draft-photo-file').onchange = async event => {
   try {
     const { added, errors } = await readPhotos(files, 50 - previewArticle.querySelectorAll('img').length);
     const nodes = added.flatMap(p => {
-      const img = el('img'); img.alt = '추가한 방문 사진'; if (p.name) img.dataset.name = p.name;
+      const img = el('img'); bindOriginal(img, p.file); img.alt = '추가한 방문 사진'; if (p.name) img.dataset.name = p.name;
       img.addEventListener('load', scheduleChecklist, { once: true });
       img.src = p.image;
       return [img, photoActions(img)];
     });
-    if (nodes.length) placeInDraft(photoAnchor, ...nodes);
+    if (nodes.length) {
+      placeInDraft(photoAnchor, ...nodes);
+      channelPhotos.show(postKey, draft);
+    }
     $('#draft-edit-status').textContent = photoSummary(added, errors);
   } finally { importing = false; }
 };
@@ -1004,6 +1009,7 @@ const channelLabels = {
   carrot: ['당근 동네생활','동네 이웃과 나누는 방문기예요. 협찬 글은 게시 전에 해당 동네의 운영 기준을 확인하세요.'],
   threads: ['스레드','하나의 기억과 질문으로 대화를 시작해 보세요.']
 };
+const channelPhotos = socialPhotoEditor(previewArticle, toast);
 let postKey='blog';
 function countSocial(){
   const n=Array.from($('#social-body').value).length;
@@ -1013,13 +1019,14 @@ function countSocial(){
 }
 function selectPost(key){
   postKey=key;
+  channelPhotos.show(key, draft);
   document.querySelectorAll('#channel-switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.post===key)));
   $('.preview-sticky').classList.toggle('social-open',key!=='blog');
   $('#social-panel').hidden=key==='blog';
   if(key==='blog')return;
   const [label,hint]=channelLabels[key];
   $('#social-name').textContent=label;
-  $('#social-hint').textContent=draft?.social?hint:'사진과 메모를 입력하고 네 채널 초안을 만들면 이곳에서 확인할 수 있어요.';
+  $('#social-hint').textContent=draft?.social?hint:draft?'불러온 방문기의 사진을 채널에 맞춰 저장할 수 있어요.':'사진과 메모를 입력하고 네 채널 초안을 만들면 이곳에서 확인할 수 있어요.';
   $('#social-fields').hidden=!draft?.social;
   $('#social-title-wrap').hidden=key!=='carrot';
   $('#social-title').value=draft?.social?.carrotTitle||'';

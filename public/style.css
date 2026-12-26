@@ -120,3 +120,31 @@
 #keyword-list button[aria-pressed=true]{background:#36553e;color:white;border-color:#36553e}
 #keyword-list button[aria-pressed=true]::before{content:'✓'}
 #keyword-list button small{white-space:nowrap}
+
+/* Channel photo previews */
+.preview-column,.preview-sticky,#social-panel{min-width:0}
+.social-open .preview-toolbar #photo-zip{display:none}
+#social-photos{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:14px;background:#f9faf6}
+.social-photo-head,.social-photo-row,#social-progress{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--green)}
+#social-photo-size,#social-position{font-size:12px;font-variant-numeric:tabular-nums;color:#5b6b5e}
+.social-photo-stage{margin:12px 0 8px;display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:center;gap:6px;background:#eef0e9;border-radius:10px;overflow:hidden}
+#social-preview{display:block;max-height:300px;max-width:100%;width:auto;height:auto;justify-self:center}
+#social-photos button{cursor:pointer}
+#social-photos button:disabled{cursor:default}
+.social-photo-stage button{font:normal 28px/1 system-ui;color:var(--green);padding:0;height:48px;min-width:32px;background:none;border:0}
+#social-photos .social-photo-row label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px}
+#social-photos input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--green)}
+#social-fit{width:auto;font-size:13px;min-height:36px;padding:6px 8px}
+#social-strip{display:flex;gap:6px;max-width:100%;overflow-x:auto;padding:6px 0;scrollbar-width:thin}
+#social-strip button{position:relative;flex:0 0 60px;height:60px;border:2px solid transparent;padding:2px;background:transparent;border-radius:10px}
+#social-strip img{width:100%;height:100%;object-fit:cover;border-radius:6px}
+#social-strip span{position:absolute;bottom:5px;left:5px;font-size:11px;font-weight:bold;line-height:18px;min-width:20px;color:#fff;background:#17281cd9;border-radius:4px}
+#social-strip .skipped img{opacity:.4}
+#social-strip [aria-pressed=true]{border-color:var(--green)}
+.social-photo-row button,#social-all,#social-stop{font-size:13px;background:none;color:var(--green);border:0;padding:6px 1px;min-height:36px;text-decoration:underline;text-underline-offset:3px}
+.social-download{display:grid;grid-template-columns:1fr 1.35fr;gap:8px;margin-top:8px}
+#social-panel .social-download button{font-size:13px;padding:10px 4px;margin:0;min-height:43px}
+#social-all{width:100%;margin-top:4px}
+#social-progress{padding:2px 8px;border-radius:6px;background:#e8eee2}
+#social-source{font-size:12px;color:#586857;margin:4px 0 0}
+@media(max-width:480px){#social-photos{padding:10px}.social-photo-row{gap:4px}.social-photo-stage{grid-template-columns:32px minmax(0,1fr) 32px;gap:0}}

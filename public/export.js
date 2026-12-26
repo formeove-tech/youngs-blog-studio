@@ -48,26 +48,39 @@ export async function pngBlob(source) {
 
 // ZIP with stored entries: no external library or image-hosting service required.
 export function zipFiles(files) {
+  const archive = createZip();
+  for (const {name, bytes} of files) archive.add(name, bytes);
+  return archive.finish();
+}
+
+export function createZip() {
   const encoder = new TextEncoder(); const local = []; const central = []; let offset = 0; let centralSize = 0;
+  const table = Uint32Array.from({length:256}, (_, value) => {
+    for (let bit=0; bit<8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
+    return value;
+  });
   const crc32 = bytes => {
     let crc = 0xffffffff;
-    for (const byte of bytes) { crc ^= byte; for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1)); }
+    for (const byte of bytes) crc = (crc >>> 8) ^ table[(crc ^ byte) & 255];
     return (crc ^ 0xffffffff) >>> 0;
   };
-  for (const file of files) {
-    const name = encoder.encode(file.name); const bytes = file.bytes; const crc = crc32(bytes);
+  function add(filename, bytes, blob) {
+    const name = encoder.encode(filename); const crc = crc32(bytes);
     const header = new Uint8Array(30 + name.length); const h = new DataView(header.buffer);
     h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(12, 33, true);
     h.setUint32(14, crc, true); h.setUint32(18, bytes.length, true); h.setUint32(22, bytes.length, true); h.setUint16(26, name.length, true); header.set(name, 30);
-    local.push(header, bytes);
+    local.push(header, blob ?? bytes);
     const entry = new Uint8Array(46 + name.length); const e = new DataView(entry.buffer);
     e.setUint32(0, 0x02014b50, true); e.setUint16(4, 20, true); e.setUint16(6, 20, true); e.setUint16(8, 0x800, true); e.setUint16(14, 33, true);
     e.setUint32(16, crc, true); e.setUint32(20, bytes.length, true); e.setUint32(24, bytes.length, true); e.setUint16(28, name.length, true); e.setUint32(42, offset, true); entry.set(name, 46);
     central.push(entry); centralSize += entry.length; offset += header.length + bytes.length;
   }
-  const end = new Uint8Array(22); const view = new DataView(end.buffer);
-  view.setUint32(0, 0x06054b50, true); view.setUint16(8, files.length, true); view.setUint16(10, files.length, true); view.setUint32(12, centralSize, true); view.setUint32(16, offset, true);
-  return new Blob([...local, ...central, end], { type: 'application/zip' });
+  function finish() {
+    const end = new Uint8Array(22); const view = new DataView(end.buffer);
+    view.setUint32(0, 0x06054b50, true); view.setUint16(8, central.length, true); view.setUint16(10, central.length, true); view.setUint32(12, centralSize, true); view.setUint32(16, offset, true);
+    return new Blob([...local, ...central, end], { type: 'application/zip' });
+  }
+  return {add, finish};
 }
 
 
