@@ -224,7 +224,7 @@ export function socialPhotoEditor(article, toast) {
     const selected = selectedPhotos(nodes,state);
     const card = channel==='instagram' && cardFor(node,selected);
     showCardControls(node,selected);
-    $('position').textContent = card ? (card.page===1?'표지':'카드')+' '+card.page+' / '+card.total : (index+1)+' / '+nodes.length+'장';
+    $('position').textContent = card ? (card.page===1?'표지':'카드')+' '+card.page+' / '+card.total : (index+1)+' / '+nodes.length+'장'+(state.skip.has(node)?' · 제외':'');
     $('fit').value = state.mode;
     $('include').checked = !state.skip.has(node);
     $('cover').disabled = selected[0] === node;
@@ -260,7 +260,7 @@ export function socialPhotoEditor(article, toast) {
   for (const [id,step] of [['prev',-1],['next',1]]) $(id).onclick = () => {
     const state = choices[channel];
     const selected = selectedPhotos(nodes,state);
-    const order = channel==='instagram' && deck?.enabled ? [...selected,...nodes.filter(n=>state.skip.has(n))] : nodes;
+    const order = channel==='instagram' && deck?.enabled && selected.length>1 && selected.includes(state.current) ? selected : nodes;
     state.current = order[(order.indexOf(state.current)+step+order.length)%order.length];
     refresh();
   };

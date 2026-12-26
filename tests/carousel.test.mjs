@@ -34,3 +34,13 @@ test('추천 누락과 메모 모드에는 8장 이하의 기본 표지를 쓰�
   assert.equal(carouselPlan({...d,photos:[]}),null);
   assert.equal(carouselPlan({...d,photos:[{image:''}]},{cover:0}).cover,null);
 });
+test('일반적인 감상보다 구체적인 훅을 우선하고 AI가 제외한 사진을 다시 넣지 않는다',()=>{
+  const plan=carouselPlan({...d,photos:d.photos.slice(0,3)},{
+    cover:1,hooks:[
+      {copy:'커피 한 잔의 여유를 즐겨봤어요',scores:[24,19,19,18,15]},
+      {copy:'커피가 식으니 무슨 맛이 났을까요?',scores:[21,19,17,16,14]}
+    ],cards:[{photoIndex:1,copy:'따뜻한 커피 한 잔'},{photoIndex:0,copy:'커피가 식을수록 부드러워졌어요.'}]
+  });
+  assert.match(plan.hook,/식으니/);
+  assert.deepEqual(plan.selected,[1,0]);
+});

@@ -37,10 +37,13 @@ export function rankHooks(items) {
     const lines = balance(copy,true);
     if(lines.length<2 || countCopy(lines.join('\n'))>30) return;
     seen.add(key);
-    const score = limits.reduce((sum,max,j)=>{
+    const total = limits.reduce((sum,max,j)=>{
       const n = item?.scores?.[j];
       return sum + (Number.isInteger(n) && n>=0 && n<=max ? n : 0);
     },0);
+    // Generic diary phrases should not outrank a specific observation.
+    const generic = /소소한행복|한잔의여유|힐링타임|특별한하루|다녀왔어요|먹어봤어요|방문후기|한잔이야기/.test(key);
+    const score = Math.max(0,total - (generic ? 15 : 0));
     hooks.push({angle:angles[i],copy:lines.join('\n'),score});
   });
   return hooks.sort((a,b)=>b.score-a.score || countCopy(a.copy)-countCopy(b.copy));
@@ -62,17 +65,17 @@ export function carouselPlan(d,ai,sections=[]) {
   }
   const order = Array.from({length:count},(_,i)=>i);
   const selected = [...new Set([cover ?? 0,...cards.keys()])];
-  if (selected.length<Math.min(count,3)) {
+  if (cover===null && !cards.size) {
     for (const i of order) if (!selected.includes(i) && selected.length<8) selected.push(i);
   }
   selected.splice(8);
   const lines = order.map(i=>{
     const section = sections.find(s=>s.photoIndex===i);
-    return cards.get(i) || short(d.photos[i].caption || section?.caption || section?.text);
+    return cards.get(i) || short(d.photos[i].caption || section?.caption || (cover===null ? section?.text : ''));
   });
   const unused = [d.visit,d.menu,d.good,d.bad,d.highlight].map(v=>short(v)).filter(v=>v && !lines.includes(v));
   for(const i of order) {
-    if(i !== (cover ?? 0) && !lines[i]) lines[i] = unused.shift() || '';
+    if(cover===null && i !== 0 && !lines[i]) lines[i] = unused.shift() || '';
   }
   return {name:short(d.name,24),cover,reason:cover===null?'':short(ai.reason,64),hooks,
     hook:hooks[0]?.copy || fallback,selected,lines,ending:'다음 방문을 위해 저장해 두세요'};
