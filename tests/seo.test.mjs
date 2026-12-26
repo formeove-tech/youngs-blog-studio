@@ -61,3 +61,16 @@ test('본문 표현은 문단 안에서만 세고 미사용과 반복을 구분�
     {word:'순천 점심',count:1},{word:'국밥',count:2},{word:'들깨가루',count:0}
   ]);
 });
+
+test('키워드만으로 주차와 편의시설을 단정하지 않고 보충 문단의 반복을 줄인다',async()=>{
+  const {keywordContext,addDetails}=await import('../lib.mjs');
+  const d=validateDraft({name:'국밥집',visit:'혼자 점심을 먹었어요.',bodyKeywords:'점심 한 끼, 무료주차, 단체석, 24시간'});
+  assert.deepEqual(keywordContext(d),{bodyKeywords:['점심 한 끼'],sparse:true});
+  for (const parking of ['주차 무료 아님', '주차 무료인지 모르겠어요', '주차 무료?', '유료주차', '무료 주차 불가']) {
+    assert.deepEqual(keywordContext({...d, parking}).bodyKeywords, ['점심 한 끼']);
+  }
+  assert.deepEqual(keywordContext({...d,parking:'두 시간 무료 주차',hours:'24시간'}).bodyKeywords,['점심 한 끼','무료주차','24시간']);
+  const r={intro:'점심 한 끼',sections:[{text:'국밥이에요.'}],closing:''};
+  const result=addDetails(r,['점심 한 끼였어요.','깍두기와 깍두기','깍두기도 먹었어요.','깍두기예요.'].map(text=>({text,after:0})),['점심 한 끼','깍두기']);
+  assert.equal(result.sections[0].text,'국밥이에요.\n\n깍두기도 먹었어요.');
+});

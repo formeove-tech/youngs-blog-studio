@@ -66,6 +66,25 @@ export function validateDraft(data) {
   return out;
 }
 
+// Search phrases do not establish venue policies or amenities.
+export function keywordContext(d) {
+  const notes = [d.visit, d.good, d.bad, d.highlight, ...d.photos.map(p => p.caption)].join('\n');
+  const evidence = [notes, d.parking, d.hours, d.menu, d.companion].join('\n');
+  const compact = evidence.replace(/\s/g, '');
+  const amenities = /24시간|연중무휴|예약|배달|포장|단체석|반려동물|유아의자|아기의자|룸식당|놀이방|무한리필/g;
+  const bodyKeywords = d.bodyKeywords.filter(word => {
+    const term = word.replace(/\s/g, '');
+    if (term.includes('주차')) {
+      if (!/주차|발렛|발레파킹/.test(compact)) return false;
+      if (/무료|공짜/.test(term) && ![d.parking, ...notes.split(/[.?!\n]/).filter(line => line.includes('주차'))]
+        .some(line => /무료|공짜|무상/.test(line) && !/유료|불가|아니|아님|아닌|없|안\s*돼|안\s*됨|안\s*되|모르|미확인|확인\s*필요|[?？]/.test(line))) return false;
+    }
+    return (term.match(amenities) || []).every(item => compact.includes(item));
+  });
+  const sparse = notes.replace(/\s/g, '').length < 400 && d.photos.filter(p => p.image).length < 5;
+  return { bodyKeywords, sparse };
+}
+
 export function placeInfoRows(d) {
   let url='';
   if(d.url) try { url=validatePlaceUrl(d.url).href; } catch {}
@@ -200,10 +219,11 @@ export function reviseText(r,paragraphs){
   return next;
 }
 
-export function addDetails(draft,additions){
+export function addDetails(draft,additions,keywords=[]){
   const r={...draft,sections:draft.sections.map(s=>({...s}))};
   if(!r.sections.length)r.sections.push({heading:'',text:'',caption:'',photoIndex:null});
   const seen=new Set([r.intro,r.closing,...r.sections.map(s=>s.text)].map(s=>s?.trim()));
+  const used = new Set(keywords.filter(word => [...seen].some(text => text?.includes(word))));
   let count=draftLength(r);
   for(const part of additions){
     if(count>=2220)break;
@@ -211,6 +231,9 @@ export function addDetails(draft,additions){
     if(!text||seen.has(text)||!Number.isInteger(part.after)||!r.sections[part.after]) continue;
     const length=text.replace(/\s/g,'').length;
     if(count+length>2500)continue;
+    const matches = keywords.filter(word => text.includes(word));
+    if (matches.some(word => used.has(word) || text.split(word).length > 2)) continue;
+    matches.forEach(word => used.add(word));
     const s=r.sections[part.after];
     s.text=[s.text,text].filter(Boolean).join('\n\n');
     count+=length;seen.add(text);

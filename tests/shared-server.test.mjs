@@ -28,6 +28,10 @@ test('공유 서버는 사용자 키를 무시하고 서버 키를 사용하며 
    const reply=record=>Response.json({choices:[{message:{content:JSON.stringify(record)}}]});
    if(system.includes('아직 나오지 않은 표현')) return reply({addition1:{after:0,text:'들깨가루를 넣었어요.'}});
    if(system.includes('줄인 뒤에도')) return reply({paragraphs:['들깨가루를 넣은 돼지국밥을 먹었어요.'+'가'.repeat(2070)]});
+   if(input.tone==='concise'){
+    if(system.includes('2000~2500자')) throw new Error('Forced length');
+    return reply({titles:['제목'],sections:[{text:'돼지국밥에 들깨가루를 넣었어요.'}],hashtags:''});
+   }
    if(!system.includes('본문용 표현 목록')) throw new Error('Instruction missing');
    return reply({titles:['제목'],sections:[{text:'돼지국밥을 먹었어요.'+'나'.repeat(input.tone==='calm'?2600:0)}],hashtags:''});
   }
@@ -43,13 +47,13 @@ test('공유 서버는 사용자 키를 무시하고 서버 키를 사용하며 
   const health=await (await fetch(base+'/api/health')).json();assert.equal(health.aiConfigured,true);assert.equal(Object.keys(health).length,2);
   const r=await fetch(base+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://studio.example.com'},body:JSON.stringify({name:'테스트',visit:'방문했어요.',mode:'ai',apiKey:'test-client-key-ignored'})});
   assert.equal(r.status,200);const text=await r.text();assert.doesNotMatch(text,/test-server-only-key|test-client-key-ignored/);assert.equal(JSON.parse(text).mode,'ai');
-  for(const tone of ['friendly','calm']){
+  for(const tone of ['friendly','calm','concise']){
    const resp=await fetch(base+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    name:'키워드 테스트',visit:'국밥에 들깨를 넣었어요.',mode:'ai',tone,bodyKeywords:'들깨가루, 돼지국밥, 들깨가루'
+    name:'키워드 테스트',visit:'국밥에 들깨를 넣었어요.'.repeat(tone==='concise'?1:45),mode:'ai',tone,bodyKeywords:'들깨가루, 돼지국밥, 들깨가루, 무료주차'
    })});
    assert.equal(resp.status,200);
    const article=await resp.json();
-   assert.deepEqual(article.bodyKeywords,['들깨가루','돼지국밥']);
+   assert.deepEqual(article.bodyKeywords,['들깨가루','돼지국밥','무료주차']);
    assert.match(article.sections[0].text,/들깨가루/);
    assert.match(article.sections[0].text,/돼지국밥/);
   }
