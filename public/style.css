@@ -110,3 +110,13 @@
 .keyword-counts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .keyword-counts span{background:#dfead9;color:#314c37;padding:3px 10px;border-radius:12px;font-size:13px;max-width:100%}
 .keyword-counts .unused{background:#fff2df;color:#84451e}
+#keyword-suggestions{margin:12px 0 16px;padding:14px;border-radius:10px;background:#f2f5ee;color:#35513c;line-height:1.6;font-size:14px}
+#keyword-suggestions>span,#keyword-status{font-size:12px;color:#536452}
+#keyword-status{margin:5px 0 0}
+#keyword-list{display:flex;flex-wrap:wrap;gap:6px}
+#keyword-list:not(:empty){margin:9px 0}
+#keyword-list button{display:inline-flex;align-items:center;max-width:100%;overflow-wrap:anywhere;gap:5px;font-size:13px;padding:7px 11px;background:white;border-radius:18px;border:1px solid #c5d3c3;color:#354d38}
+#keyword-list button::before{content:'＋'}
+#keyword-list button[aria-pressed=true]{background:#36553e;color:white;border-color:#36553e}
+#keyword-list button[aria-pressed=true]::before{content:'✓'}
+#keyword-list button small{white-space:nowrap}

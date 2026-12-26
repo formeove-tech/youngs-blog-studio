@@ -40,7 +40,7 @@ function reportBodyKeywords(article) {
     list.append(el('span', count ? '' : 'unused', word + (count ? ' · ' + count + '회' : ' · 미사용')));
   }
   panel.replaceChildren(el('strong', '', '본문 키워드 ' + used + '/' + words.length + '개 사용'), list,
-    el('small', '', '본문 문장만 집계해요. 경험과 맞지 않는 표현은 빼도 괜찮아요.'));
+    el('small', '', '본문 문장에서 입력한 표현과 일치한 횟수예요. 다르게 풀어 쓴 표현은 미사용으로 표시돼요.'));
 }
 function reportSeo(text,title) {
   const panel=$('#seo-stats');
@@ -182,6 +182,69 @@ async function api(url, data) {
   if (!response.ok) throw new Error(result.error || '요청에 실패했어요.');
   return result;
 }
+const keywordField = $('#body-keywords');
+const suggestionPanel = $('#keyword-suggestions');
+const suggestionStatus = $('#keyword-status');
+const suggestionList = $('#keyword-list');
+let suggestionTimer, suggestionRevision = 0;
+function syncSuggestions() {
+  const active = new Set(parseBodyKeywords(keywordField.value));
+  for (const button of suggestionList.children) {
+    button.setAttribute('aria-pressed', String(active.has(button.dataset.word)));
+  }
+}
+keywordField.addEventListener('input', syncSuggestions);
+function toggleSuggestion(word) {
+  if (busy) return;
+  const values = parseBodyKeywords(keywordField.value);
+  const updated = values.includes(word) ? values.filter(value => value !== word).join(', ')
+    : [keywordField.value.trim().replace(/[,，#]+$/,'').trim(), word].filter(Boolean).join(', ');
+  if (updated.length > keywordField.maxLength) return toast('키워드를 500자 이내로 줄여 주세요.', true);
+  keywordField.value = updated;
+  keywordField.dispatchEvent(new Event('input', {bubbles:true}));
+}
+function scheduleSuggestions() {
+  clearTimeout(suggestionTimer);
+  const revision = ++suggestionRevision;
+  const name = $('#name').value.trim(), region = $('#region').value.trim();
+  const menu = $('#menu').value.trim().slice(0,80);
+  suggestionList.replaceChildren();
+  suggestionPanel.hidden = !name || !region;
+  $('#keyword-retry').hidden = true;
+  if (suggestionPanel.hidden) return;
+  suggestionStatus.textContent = '네이버 검색어를 확인하고 있어요…';
+  suggestionTimer = setTimeout(async () => {
+    try {
+      const {suggestions} = await api('/api/keywords', {name, region, menu});
+      if (revision !== suggestionRevision) return;
+      if (!suggestions.length) {
+        suggestionStatus.textContent = '일치하는 검색어가 없어요. 지역을 짧게 쓰거나 메뉴를 추가해 보세요.';
+        return;
+      }
+      const measured = suggestions.some(s => s.volume);
+      suggestionStatus.textContent = measured
+        ? '숫자는 네이버 최근 30일 PC·모바일 합산 검색 수예요. 숫자가 없는 표현은 자동완성 후보예요.'
+        : '네이버 자동완성에 나온 표현이에요. 월간 검색량 순위는 확인되지 않았어요.';
+      for (const {word,volume} of suggestions) {
+        const button = el('button','',word);
+        button.type = 'button';
+        button.dataset.word = word;
+        if (volume) button.append(el('small','',volume.toLocaleString('ko-KR')+'회'));
+        button.onclick = () => toggleSuggestion(word);
+        suggestionList.append(button);
+      }
+      syncSuggestions();
+    } catch {
+      if (revision !== suggestionRevision) return;
+      suggestionStatus.textContent = '추천을 불러오지 못했어요. 직접 입력해도 돼요.';
+      $('#keyword-retry').hidden = false;
+    }
+  }, 800);
+}
+for (const field of ['#name','#region','#menu']) $(field).addEventListener('input',scheduleSuggestions);
+$('#keyword-retry').onclick = scheduleSuggestions;
+form.addEventListener('reset', () => queueMicrotask(scheduleSuggestions));
+
 function applyImportedPlace(result) {
   if (busy || importing) throw new Error('글 작성이나 사진 등록이 끝난 뒤 다시 불러와 주세요.');
   const name = typeof result?.name === 'string' ? result.name.trim().slice(0, 100) : '';
@@ -202,6 +265,7 @@ function applyImportedPlace(result) {
   }
   $('#name').value ||= name;
   if (!$('#region').value.trim() && typeof result.region === 'string') $('#region').value = result.region.trim().slice(0, 100);
+  scheduleSuggestions();
   if (url) {
     $('#place-url').value = url.href;
     appliedPlace = { name, url: url.href };
@@ -832,7 +896,8 @@ $('#restore-file').onchange = async event => {
       if(Array.isArray(state.manual))state.manual.forEach(k=>manualChecks.add(k));
       if(Array.isArray(state.excluded))excluded=new Set(state.excluded.filter(k=>!['title','photos','body'].includes(k)));
     }catch{}
-    $('#body-keywords').value = (draft.bodyKeywords || []).join(',');
+    keywordField.value = (draft.bodyKeywords || []).join(',');
+    syncSuggestions();
     renderPhotos(); updateChecklist();
     article.querySelectorAll('img').forEach(img => img.addEventListener('load', scheduleChecklist, {once:true}));
     $('#photo-status').textContent = '저장한 글의 사진을 복원했어요. 새 초안을 만들면 현재 글이 바뀝니다.';
