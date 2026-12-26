@@ -53,31 +53,42 @@ export function carouselPlan(d,ai,sections=[]) {
   const count = d.photos.length;
   if (!count) return null;
   const valid = index => Number.isInteger(index) && index>=0 && index<count;
-  const cover = valid(ai?.cover) && d.photos[ai.cover].image ? ai.cover : null;
+  const order = Array.from({length:count},(_,i)=>i);
+  const scenes = Array.isArray(ai?.scenes) && ai.scenes.length===count ? ai.scenes : [];
+  const notes = [d.name,d.visit,d.menu,d.good,d.bad,d.highlight].join(' ').normalize('NFC');
+  const eligible = order.filter(i=>{
+    if (scenes[i]?.kind!=='other' || text(d.photos[i].caption)) return true;
+    const subject = text(scenes[i].subject).normalize('NFC');
+    return subject.length>=2 && notes.includes(subject);
+  });
+  const dishes = eligible.filter(i=>d.photos[i].image && ['food','drink'].includes(scenes[i]?.kind));
+  const suggested = valid(ai?.cover) && d.photos[ai.cover].image ? ai.cover : null;
+  const pool = dishes.length ? dishes : eligible.filter(i=>d.photos[i].image);
+  const cover = !scenes.length || pool.includes(suggested) ? suggested : pool[0] ?? null;
+  const reason = cover===null ? '' : cover===suggested ? short(ai.reason,64)
+    : dishes.length ? '음식이나 음료가 보이는 사진을 우선했어요.' : '방문 기록과 연결되는 사진이에요.';
   const hooks = rankHooks(ai?.hooks);
   const topic = short(d.menu?.replace(/\s*\d[\d,]*\s*원/g,'').split(/[,·\n]/)[0]?.trim() || d.name,14);
   const fallback = topic+'\n'+(d.menu?'어떤 맛이었을까요?':'어떤 곳이었을까요?');
   const cards = new Map();
   for (const card of Array.isArray(ai?.cards)?ai.cards:[]) {
-    if(valid(card?.photoIndex) && !cards.has(card.photoIndex) && text(card.copy)) {
+    if(eligible.includes(card?.photoIndex) && !cards.has(card.photoIndex) && text(card.copy)) {
       cards.set(card.photoIndex,short(card.copy));
     }
   }
-  const order = Array.from({length:count},(_,i)=>i);
-  const selected = [...new Set([cover ?? 0,...cards.keys()])];
-  if (cover===null && !cards.size) {
-    for (const i of order) if (!selected.includes(i) && selected.length<8) selected.push(i);
-  }
+  const selected = [...new Set([cover,...cards.keys()].filter(i=>i!==null))];
+  if (!selected.length) selected.push(...eligible.slice(0,8));
   selected.splice(8);
   const lines = order.map(i=>{
+    if (!eligible.includes(i)) return '';
     const section = sections.find(s=>s.photoIndex===i);
     return cards.get(i) || short(d.photos[i].caption || section?.caption || (cover===null ? section?.text : ''));
   });
   const unused = [d.visit,d.menu,d.good,d.bad,d.highlight].map(v=>short(v)).filter(v=>v && !lines.includes(v));
   for(const i of order) {
-    if(cover===null && i !== 0 && !lines[i]) lines[i] = unused.shift() || '';
+    if(!scenes.length && cover===null && i !== 0 && !lines[i]) lines[i] = unused.shift() || '';
   }
-  return {name:short(d.name,24),cover,reason:cover===null?'':short(ai.reason,64),hooks,
+  return {name:short(d.name,24),cover,reason,hooks,
     hook:hooks[0]?.copy || fallback,selected,lines,ending:'다음 방문을 위해 저장해 두세요'};
 }
 

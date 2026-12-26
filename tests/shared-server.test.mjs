@@ -27,10 +27,11 @@ test('공유 서버는 사용자 키를 무시하고 서버 키를 사용하며 
    const format=body.response_format.json_schema;
    const spec=format?.schema.properties.carousel;
    if(!format?.strict || !format.schema.required.includes('carousel') || !spec.required.includes('cover') ||
+     spec.properties.scenes.minItems!==2 || spec.properties.scenes.maxItems!==2 ||
      spec.properties.hooks.minItems!==5 || spec.properties.hooks.maxItems!==5 ||
      spec.properties.cover.enum.join(',')!=='0,1' || !system.includes('먹음직스러운')) throw Error('Missing carousel requirements');
    const hooks=['커피 한 잔 고르기 어렵죠?','이 커피의 향은 어땠을까요?','식으니 더 부드러웠어요','고소한 향이 남았어요','점심 먹고 커피 한 잔'].map((copy,i)=>({copy,scores:[20+i,15,15,15,10]}));
-   return Response.json({choices:[{message:{content:JSON.stringify({titles:['커피'],sections:[],carousel:{cover:1,reason:'커피가 또렷해요',hooks,cards:[{photoIndex:0,copy:'들어가는 길'},{photoIndex:1,copy:'따뜻한 커피'}]}})}}]});
+   return Response.json({choices:[{message:{content:JSON.stringify({titles:['커피'],sections:[],carousel:{scenes:[{subject:'로켓',kind:'other'},{subject:'커피',kind:'drink'}],cover:1,reason:'커피가 또렷해요',hooks,cards:[{photoIndex:0,copy:'들어가는 길'},{photoIndex:1,copy:'따뜻한 커피'}]}})}}]});
   }
   if(input.name==='키워드 테스트'){
    if(!system.includes('bodyKeywords')||system.includes('들깨가루')||input.bodyKeywords.join('|')!=='들깨가루|돼지국밥') throw new Error('Keyword context missing or misplaced');
@@ -62,6 +63,7 @@ test('공유 서버는 사용자 키를 무시하고 서버 키를 사용하며 
   assert.equal(cardResponse.status,200);
   const {carousel,sections}=await cardResponse.json();
   assert.equal(carousel.cover,1);
+  assert.deepEqual(carousel.selected,[1]);
   assert.equal(carousel.hooks.length,5);
   assert.equal(carousel.hook,carousel.hooks[0].copy);
   assert.deepEqual(sections.map(s=>s.photoIndex),[0,1]);

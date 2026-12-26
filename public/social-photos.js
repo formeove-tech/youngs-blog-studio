@@ -113,8 +113,9 @@ export function socialPhotoEditor(article, toast) {
     };
     if (restored) return;
     const state = choices.instagram;
-    state.first = recommended || list[0];
-    if (plan.selected?.length) state.skip = new Set(list.filter((node,i)=>node!==state.first && !plan.selected.includes(i)));
+    state.first = recommended || list[plan.selected?.[0] ?? 0] || null;
+    if (plan.selected?.length===0) state.first = null;
+    if (Array.isArray(plan.selected)) state.skip = new Set(list.filter((node,i)=>node!==state.first && !plan.selected.includes(i)));
   }
   function cardFor(node, selected) {
     if (!deck?.enabled) return null;
@@ -199,8 +200,9 @@ export function socialPhotoEditor(article, toast) {
     $('card-settings').hidden = !deck.enabled;
     $('recommend').hidden = !deck.recommended || selected[0]===deck.recommended;
     const source = deck.recommended ? 'AI 추천 · '+(nodes.indexOf(deck.recommended)+1)+'번 사진  '+deck.reason
-      : 'AI 추천이 없어 첫 사진을 기본 표지로 사용해요.';
+      : selected.length ? '선택한 첫 사진을 표지로 사용해요.' : '표지로 쓸 사진을 선택해 주세요.';
     $('reason').textContent = source + (deck.hooks.length?'':' 표지 문구는 직접 수정할 수 있어요.');
+    if (selected.length<nodes.length) $('reason').textContent += ' 제외된 사진은 아래에서 다시 선택할 수 있어요.';
     const index = deck.hooks.findIndex(h=>h.copy===deck.hook);
     $('hooks').value = index<0?'':String(index);
     $('hooks').disabled = !selected.length;

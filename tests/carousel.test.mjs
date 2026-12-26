@@ -44,3 +44,18 @@ test('일반적인 감상보다 구체적인 훅을 우선하고 AI가 제외한
   assert.match(plan.hook,/식으니/);
   assert.deepEqual(plan.selected,[1,0]);
 });
+test('메모에서 언급한 소재는 남기고 관련 없는 사진은 표지와 카드에서 제외한다',()=>{
+  const visit={...d,visit:'벽돌 무늬가 눈에 띄었어요.',photos:Array.from({length:3},()=>({image:'photo',caption:''}))};
+  const ai={cover:2,reason:'무관한 추천',scenes:[{subject:'벽돌',kind:'other'},{subject:'커피',kind:'drink'},{subject:'로켓',kind:'other'}],
+    cards:[{photoIndex:0,copy:'벽돌 무늬'},{photoIndex:1,copy:'커피'},{photoIndex:2,copy:'가게 앞 풍경'}]};
+  const plan=carouselPlan(visit,ai,[{photoIndex:2,caption:'잘못된 설명'}]);
+  assert.equal(plan.cover,1);
+  assert.deepEqual(plan.selected,[1,0]);
+  assert.equal(plan.lines[2],'');
+  assert.doesNotMatch(plan.reason,/무관한/);
+  visit.photos[2].caption='옆 건물의 전시물이었어요';
+  assert.deepEqual(carouselPlan(visit,ai).selected,[1,0,2]);
+  const noMatch=carouselPlan({...visit,photos:[visit.photos[1]]},{cover:0,scenes:[ai.scenes[2]]});
+  assert.deepEqual(noMatch.selected,[]);
+  assert.equal(noMatch.cover,null);
+});
