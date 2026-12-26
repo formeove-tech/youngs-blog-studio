@@ -158,3 +158,11 @@
 #social-edit{padding:0 0 6px}
 #social-photos #social-copy-help.error{color:#994628}
 #social-ig:not([hidden]) ~ .social-photo-stage #social-preview{max-height:400px}
+#social-photos #social-style,#social-fact-edit input{width:100%;min-width:0;background:white;font-size:14px;padding:9px}
+.ig-options{display:flex;gap:6px 18px;flex-wrap:wrap;margin:10px 0 4px}
+#social-card-settings .ig-options label{display:flex;align-items:center;gap:5px;margin:0;min-height:30px}
+#social-strip #social-info-tile{background:#173e30;color:#fff;font-size:13px;font-weight:bold;border:3px solid #eef0e9}
+#social-strip #social-info-tile[aria-pressed=true]{border-color:#ffca55}
+#social-fact-warning{color:#904718}
+#social-fact-edit{padding:10px;border-radius:9px;background:#eef0e9}
+#social-fact-edit label{display:block}

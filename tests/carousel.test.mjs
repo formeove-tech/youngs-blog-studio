@@ -59,3 +59,34 @@ test('메모에서 언급한 소재는 남기고 관련 없는 사진은 표지�
   assert.deepEqual(noMatch.selected,[]);
   assert.equal(noMatch.cover,null);
 });
+
+import { factRows, visitFacts, menuLabel } from '../public/carousel.js';
+import { slidesFor } from '../public/social-photos.js';
+test('매장 정보는 입력 내용만 사용하고 가격의 쉼표와 휴무일을 보존한다',()=>{
+  const facts=visitFacts({region:'목포',address:'목포시 예시로 1',hours:'11:00~20:00\n월 휴무',menu:'국밥 10,000원, 수육 25,000원'});
+  assert.deepEqual(factRows(facts).map(r=>r.value),['목포시 예시로 1','11:00~20:00 · 월 휴무','국밥 10,000원, 수육 25,000원']);
+  assert.equal(menuLabel(facts.menu),'국밥 10,000원');
+  assert.equal(factRows(visitFacts({region:'목포'}))[0].label,'지역');
+  assert.deepEqual(factRows(visitFacts()),[]);
+  assert.ok(factRows(visitFacts({hours:'가'.repeat(55)}))[0].clipped);
+  assert.ok(balance('가'.repeat(40),false,2).length===2);
+});
+test('정보 카드 한 장을 추가해도 원본 순서와 다른 채널은 바뀌지 않는다',()=>{
+  const selected=[2,1], deck={enabled:true,info:true};
+  assert.equal(slidesFor(selected,deck).length,3);
+  assert.deepEqual(slidesFor(selected,{...deck,enabled:false}),[2,1]);
+  assert.deepEqual(slidesFor(selected,{...deck,info:false}),[2,1]);
+  assert.equal(slidesFor([1],deck).length,2);
+  assert.deepEqual(slidesFor([],deck),[]);
+  assert.deepEqual(selected,[2,1]);
+});
+test('입력에 없는 가격이나 수량을 훅과 본문 카드에 쓰지 않는다',()=>{
+  const plan=carouselPlan(d,{cover:0,hooks:[
+    {copy:'한 잔에 400원인 커피?',scores:[25,20,20,20,15]},
+    {copy:'점심 후 마신 4000원 커피',scores:[20,16,18,17,14]}
+  ],cards:[{photoIndex:1,copy:'커피 두 잔에 7,000원'}]});
+  assert.equal(plan.hooks.length,1);
+  assert.match(plan.hook,/4000원/);
+  assert.doesNotMatch(plan.lines[1],/7,000/);
+  assert.equal(plan.facts.menu,d.menu);
+});

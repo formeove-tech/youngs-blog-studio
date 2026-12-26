@@ -1,4 +1,4 @@
-import { overlay, countCopy, short } from './carousel.js';
+import { overlay, countCopy, short, factFields, factRows, visitFacts, angles } from './carousel.js';
 import { createZip } from './export.js';
 
 export const formats = {
@@ -26,6 +26,13 @@ function paint(canvas, img, format, mode, preview = false, card) {
   if (!ctx) throw new Error('사진을 처리할 공간이 부족해요. 다른 탭을 닫고 다시 시도해 주세요.');
   const w = img.naturalWidth, h = img.naturalHeight;
   const rect = placement(w, h, width, height, mode === 'crop');
+  if (card?.info) {
+    const frame = factRows(card.facts).length;
+    const band = height*(frame===4 ? .295 : frame===3 ? .386 : .467);
+    ctx.drawImage(img,...placement(w,h,width,band,true));
+    overlay(ctx,width,card);
+    return;
+  }
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, width, height);
   if (rect[2] < width || rect[3] < height) {
@@ -89,6 +96,10 @@ const two = n => String(n).padStart(2,'0');
 const keys = Object.keys(formats);
 const $ = id => document.getElementById('social-'+id);
 
+const infoSlide = Symbol('visit information');
+export function slidesFor(selected,deck) {
+  return selected.length && deck?.enabled && deck.info ? [...selected,infoSlide] : selected;
+}
 export function socialPhotoEditor(article, toast) {
   const images = () => [...article.querySelectorAll('img')];
   let draft, channel, nodes = [], choices, job, revision = 0;
@@ -105,10 +116,13 @@ export function socialPhotoEditor(article, toast) {
       .filter(h=>typeof h?.copy==='string' && h.copy.length<=100 && countCopy(h.copy)<=30)
       .map(h=>({angle:short(h.angle,10),copy:h.copy})) : [];
     deck = {
-      enabled:plan.enabled !== false, name:short(plan.name,24), recommended,
+      enabled:plan.enabled !== false, name:short(plan.name,32), recommended,
       reason:short(plan.reason,64), hooks,
       hook:typeof plan.hook==='string' ? plan.hook.slice(0,90) : '',
-      ending:short(plan.ending,32),
+      ending:short(plan.ending,32), facts:visitFacts(plan.facts),
+      style:['taste','price'].includes(plan.style)?plan.style:'local',
+      brand:plan.brand ?? !restored, info:plan.info ?? (!restored && factRows(visitFacts(plan.facts)).length>0),
+      custom:!!plan.custom,
       lines:new Map(list.map((node,i)=>[node,typeof plan.lines?.[i]==='string'?plan.lines[i].slice(0,120):'']))
     };
     if (restored) return;
@@ -119,9 +133,11 @@ export function socialPhotoEditor(article, toast) {
   }
   function cardFor(node, selected) {
     if (!deck?.enabled) return null;
-    const page = selected.indexOf(node)+1;
+    const pages = slidesFor(selected,deck);
+    const page = pages.indexOf(node)+1;
     if (!page) return null;
-    return {page,total:selected.length,name:deck.name,copy:page===1?deck.hook:deck.lines.get(node)||'',ending:deck.ending};
+    return {page,total:pages.length,name:deck.name,brand:deck.brand,style:deck.style,
+      facts:{...deck.facts},info:node===infoSlide,copy:page===1?deck.hook:deck.lines.get(node)||'',ending:deck.ending};
   }
   function save() {
     const list = images();
@@ -129,8 +145,8 @@ export function socialPhotoEditor(article, toast) {
       const {mode,skip,first} = choices[key];
       const item = {mode,skip:list.flatMap((n,i)=>skip.has(n)?[i]:[]),first:list.indexOf(first)};
       if (key==='instagram' && deck) {
-        const {enabled,name,reason,hooks,hook,ending} = deck;
-        item.deck = {enabled,name,reason,hooks,hook,ending,cover:list.indexOf(deck.recommended),lines:list.map(n=>deck.lines.get(n)||'')};
+        const {enabled,name,reason,hooks,hook,ending,style,brand,info,facts,custom} = deck;
+        item.deck = {enabled,name,reason,hooks,hook,ending,style,brand,info,facts,custom,cover:list.indexOf(deck.recommended),lines:list.map(n=>deck.lines.get(n)||'')};
       }
       return [key,item];
     }));
@@ -178,7 +194,13 @@ export function socialPhotoEditor(article, toast) {
         $('hooks').add(new Option(label,String(i)));
       }
     }
-    if (!nodes.includes(state.current)) state.current = nodes.includes(state.first) ? state.first : nodes[0];
+    if (key==='instagram') {
+      const tile=document.createElement('button');
+      tile.type='button'; tile.id='social-info-tile'; tile.textContent='매장 정보';
+      tile.onclick=()=>{state.current=infoSlide;refresh();};
+      $('strip').append(tile);
+    }
+    if (!nodes.includes(state.current) && state.current!==infoSlide) state.current = nodes.includes(state.first) ? state.first : nodes[0];
     nodes.forEach((img,i)=>{
       const button = document.createElement('button');
       button.type = 'button';
@@ -187,7 +209,7 @@ export function socialPhotoEditor(article, toast) {
       thumb.alt = '';
       button.append(thumb,document.createElement('span'));
       button.onclick = () => { state.current = img; refresh(); };
-      $('strip').append(button);
+      $('strip').insertBefore(button,$('info-tile'));
     });
     refresh();
   }
@@ -195,18 +217,35 @@ export function socialPhotoEditor(article, toast) {
     const ig = channel==='instagram' && deck;
     const card = ig && cardFor(node,selected);
     $('edit').hidden = !card;
+    $('selection').hidden = $('fit').hidden = !!card?.info;
+    $('jpg').textContent = card ? '이 카드 JPG ↓' : '이 사진 JPG ↓';
     if (!ig) return;
     $('cards').checked = deck.enabled;
+    $('brand').checked = deck.brand;
+    $('info').checked = deck.info;
+    $('info').disabled = !selected.length;
+    $('style').value = deck.style;
     $('card-settings').hidden = !deck.enabled;
     $('recommend').hidden = !deck.recommended || selected[0]===deck.recommended;
     const source = deck.recommended ? 'AI 추천 · '+(nodes.indexOf(deck.recommended)+1)+'번 사진  '+deck.reason
       : selected.length ? '선택한 첫 사진을 표지로 사용해요.' : '표지로 쓸 사진을 선택해 주세요.';
     $('reason').textContent = source + (deck.hooks.length?'':' 표지 문구는 직접 수정할 수 있어요.');
     if (selected.length<nodes.length) $('reason').textContent += ' 제외된 사진은 아래에서 다시 선택할 수 있어요.';
+    if(deck.info && factRows(deck.facts).some(r=>r.clipped)) $('reason').textContent += ' 매장 정보에 긴 항목이 있어요. 마지막 장에서 확인해 주세요.';
     const index = deck.hooks.findIndex(h=>h.copy===deck.hook);
     $('hooks').value = index<0?'':String(index);
     $('hooks').disabled = !selected.length;
     if (!card) return;
+    $('text-edit').hidden = card.info;
+    $('fact-edit').hidden = !card.info;
+    if (card.info) {
+      for(const [key] of [['shop'],...factFields]) {
+        const field=$(key);
+        if(document.activeElement!==field) field.value=key==='shop'?deck.name:deck.facts[key];
+      }
+      const clipped=factRows(deck.facts).filter(r=>r.clipped).map(r=>r.label);
+      $('fact-warning').textContent=clipped.length ? clipped.join(', ')+' 항목이 길어 일부만 표시됩니다. 짧게 수정해 주세요.' : '';
+    }
     $('copy-label').textContent = card.page===1?'표지 훅 수정':card.page+'장 문구 수정';
     if ($('copy').value !== card.copy) $('copy').value = card.copy;
     $('copy').maxLength = card.page===1?32:50;
@@ -222,18 +261,25 @@ export function socialPhotoEditor(article, toast) {
   async function refresh() {
     const token = ++revision;
     const state = choices[channel], format = formats[channel];
-    const node = state.current, index = nodes.indexOf(node);
     const selected = selectedPhotos(nodes,state);
+    const pages=channel==='instagram'?slidesFor(selected,deck):selected;
+    const hasInfo=pages.length>selected.length;
+    if(state.current===infoSlide && !hasInfo) state.current=selected[0]||nodes[0];
+    const node = state.current, index = node===infoSlide ? nodes.length : nodes.indexOf(node);
+    if ($('info-tile')) {
+      $('info-tile').hidden=!hasInfo;
+      $('info-tile').setAttribute('aria-pressed',String(node===infoSlide));
+    }
     const card = channel==='instagram' && cardFor(node,selected);
     showCardControls(node,selected);
-    $('position').textContent = card ? (card.page===1?'표지':'카드')+' '+card.page+' / '+card.total : (index+1)+' / '+nodes.length+'장'+(state.skip.has(node)?' · 제외':'');
+    $('position').textContent = card ? (card.page===1?'표지':card.info?'매장 정보':'카드')+' '+card.page+' / '+card.total : (index+1)+' / '+nodes.length+'장'+(state.skip.has(node)?' · 제외':'');
     $('fit').value = state.mode;
     $('include').checked = !state.skip.has(node);
     $('cover').disabled = selected[0] === node;
     $('cover').textContent = selected[0] === node ? '첫 장 ✓' : '첫 장으로';
     $('select-all').textContent = selected.length === nodes.length ? '전체 해제' : '전체 선택';
-    $('prev').disabled = $('next').disabled = nodes.length < 2;
-    $('zip').textContent = (channel==='instagram' && deck?.enabled ? '글+카드 ' : draft.social ? '글+사진 ' : '사진 ')+selected.length+'장 ZIP ↓';
+    $('prev').disabled = $('next').disabled = nodes.length < 2 && !hasInfo;
+    $('zip').textContent = (channel==='instagram' && deck?.enabled ? '글+카드 ' : draft.social ? '글+사진 ' : '사진 ')+pages.length+'장 ZIP ↓';
     $('all').textContent = '세 채널 '+(draft.social ? '글+사진' : '사진')+' 한 번에 저장 ↓';
     $('zip').disabled = !!job || !selected.length;
     $('jpg').disabled = !!job;
@@ -241,7 +287,7 @@ export function socialPhotoEditor(article, toast) {
     $('source').textContent = nodes.some(n=>!originals.has(n))
       ? '불러온 사진은 HTML에 저장된 크기에서 확대해요. 원본보다 선명해지지는 않아요.'
       : '원본 파일로 만들려면 페이지를 닫기 전에 저장해 주세요. 저장한 사진은 각 앱에 직접 올리면 돼요.';
-    for (const [i,button] of [...$('strip').children].entries()) {
+    for (const [i,button] of [...$('strip').children].slice(0,nodes.length).entries()) {
       const order = selected.indexOf(nodes[i]);
       button.classList.toggle('skipped',order < 0);
       button.setAttribute('aria-pressed',String(index === i));
@@ -253,8 +299,9 @@ export function socialPhotoEditor(article, toast) {
     if (left < 0 || left + active.offsetWidth > strip.clientWidth) strip.scrollLeft += left - strip.clientWidth/2 + active.offsetWidth/2;
     $('preview').width = 0;
     try {
-      if (!node.naturalWidth) await node.decode();
-      if (token === revision) paint($('preview'),node,format,state.mode,true,card);
+      const photo=node===infoSlide?selected[0]:node;
+      if (!photo.naturalWidth) await photo.decode();
+      if (token === revision) paint($('preview'),photo,format,state.mode,true,card);
     } catch {
       if (token === revision) toast('이 사진을 미리 볼 수 없어요.',true);
     }
@@ -262,11 +309,34 @@ export function socialPhotoEditor(article, toast) {
   for (const [id,step] of [['prev',-1],['next',1]]) $(id).onclick = () => {
     const state = choices[channel];
     const selected = selectedPhotos(nodes,state);
-    const order = channel==='instagram' && deck?.enabled && selected.length>1 && selected.includes(state.current) ? selected : nodes;
+    const pages=slidesFor(selected,deck);
+    const order = channel==='instagram' && deck?.enabled && pages.length>1 && pages.includes(state.current) ? pages : nodes;
     state.current = order[(order.indexOf(state.current)+step+order.length)%order.length];
     refresh();
   };
   $('cards').onchange = e => { deck.enabled=e.target.checked; refresh(); };
+  $('brand').onchange = e => { deck.brand=e.target.checked;refresh(); };
+  $('info').onchange = e => {
+    deck.info=e.target.checked;
+    const state=choices.instagram;
+    state.current=deck.info ? infoSlide : selectedPhotos(nodes,state)[0]||nodes[0];
+    refresh();
+  };
+  $('style').onchange = e => {
+    deck.style=e.target.value;
+    const preferred=deck.style==='taste'?[angles[3],angles[2],angles[1]]:deck.style==='price'?[angles[4]]:[];
+    if(!deck.custom) deck.hook=deck.hooks.find(h=>preferred.includes(h.angle))?.copy||deck.hooks[0]?.copy||deck.hook;
+    const state=choices.instagram;
+    state.current=selectedPhotos(nodes,state)[0]||nodes[0];
+    refresh();
+  };
+  for(const [key] of [['shop'],...factFields]) {
+    $(key).oninput=e=>{
+      if (key==='shop') deck.name=e.target.value.trim();
+      else deck.facts[key]=e.target.value.trim();
+      refresh();
+    };
+  }
   $('recommend').onclick = () => {
     const state = choices.instagram;
     state.current = state.first = deck.recommended;
@@ -277,6 +347,7 @@ export function socialPhotoEditor(article, toast) {
     const first = selectedPhotos(nodes,choices.instagram)[0];
     if (!first) return;
     const custom = e.target.value==='';
+    deck.custom=true;
     if (!custom) deck.hook=deck.hooks[Number(e.target.value)].copy;
     choices.instagram.current=first;
     refresh();
@@ -294,7 +365,7 @@ export function socialPhotoEditor(article, toast) {
       while(countCopy(chars.join(''))>max) chars.pop();
       field.value = value = chars.join('');
     }
-    if (card.page===1) deck.hook=value;
+    if (card.page===1) { deck.hook=value; deck.custom=true; }
     else deck.lines.set(state.current,value);
     refresh();
   };
@@ -326,9 +397,9 @@ export function socialPhotoEditor(article, toast) {
     const single = kind === 'jpg';
     const list = (kind==='all'?keys:[channel]).map(key=>{
       const selected = selectedPhotos(nodes,choices[key]);
-      const photos = single ? [choices[key].current] : selected;
+      const photos = single ? [choices[key].current] : key==='instagram' ? slidesFor(selected,deck) : selected;
       const cards = key==='instagram' ? new Map(photos.map(n=>[n,cardFor(n,selected)])) : null;
-      return {key, cards, photos, mode:choices[key].mode,
+      return {key, cards, photos, first:selected[0], mode:choices[key].mode,
         text:draft.social?.[key], title:key==='carrot'?draft.social?.carrotTitle:null};
     });
     const total = list.reduce((n,c)=>n+c.photos.length,0);
@@ -339,7 +410,7 @@ export function socialPhotoEditor(article, toast) {
     let done = 0;
     try {
       const archive = createZip();
-      for (const {key,mode,photos,text,title,cards} of list) {
+      for (const {key,mode,photos,text,title,cards,first} of list) {
         const prefix = kind==='all'?key+'/':'';
         if (text) archive.add(prefix+'post.txt',new TextEncoder().encode(text));
         if (title) archive.add(prefix+'title.txt',new TextEncoder().encode(title));
@@ -347,7 +418,7 @@ export function socialPhotoEditor(article, toast) {
           if (job.cancelled) return;
           $('progress').firstChild.textContent = formats[key].label+' 사진 준비 중 · '+(done+1)+' / '+total;
           const card = cards?.get(node);
-          const blob = await jpeg(node,formats[key],mode,card);
+          const blob = await jpeg(node===infoSlide?first:node,formats[key],mode,card);
           if (job.cancelled) return;
           if (single) {
             download(blob,key+'-'+two(card?.page ?? nodes.indexOf(node)+1)+'.jpg');
