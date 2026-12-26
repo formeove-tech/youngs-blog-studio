@@ -8,5 +8,7 @@ if errorlevel 1 (
   exit /b 1
 )
 echo 브라우저에서 http://127.0.0.1:3030 을 열어주세요.
+if not exist "node_modules\@mediabunny\aac-encoder\package.json" call npm ci --ignore-scripts
+if errorlevel 1 exit /b 1
 call npm start
 pause

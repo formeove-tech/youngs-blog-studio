@@ -208,7 +208,16 @@ const server=http.createServer(async(req,res)=>{
       }
       return send(res,404,{error:'없는 기능입니다.'});
     }
-    const files={'/food-map.js':'food-map.js','/clips.js':'clips.js','/series.js':'series.js','/reels.js':'reels.js','/mp4.js':'mp4.js','/':'index.html','/app.js':'app.js','/social-photos.js':'social-photos.js','/carousel.js':'carousel.js','/export.js':'export.js','/naver-checklist.js':'naver-checklist.js','/photo-time.js':'photo-time.js','/typography.js':'typography.js','/style.css':'style.css'};
+    const media={
+      '/media-core.js':'mediabunny/dist/bundles/mediabunny.min.mjs',
+      '/media-aac.js':'@mediabunny/aac-encoder/dist/bundles/mediabunny-aac-encoder.min.mjs'
+    };
+    if(req.method==='GET'&&Object.hasOwn(media,url.pathname)){
+      const bytes=await readFile(path.join(root,'node_modules',media[url.pathname]));
+      res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});
+      return res.end(bytes);
+    }
+    const files={'/reel-audio.js':'reel-audio.js','/food-map.js':'food-map.js','/clips.js':'clips.js','/series.js':'series.js','/reels.js':'reels.js','/mp4.js':'mp4.js','/':'index.html','/app.js':'app.js','/social-photos.js':'social-photos.js','/carousel.js':'carousel.js','/export.js':'export.js','/naver-checklist.js':'naver-checklist.js','/photo-time.js':'photo-time.js','/typography.js':'typography.js','/style.css':'style.css'};
     if(req.method==='GET' && files[url.pathname]) {
       const name=files[url.pathname]; const ext=path.extname(name);
       res.writeHead(200,{'Content-Type':{'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'}[ext], 'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store'});

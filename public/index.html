@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f7f6f2"><title>블로그 작업실</title>
+  <script type="importmap">{"imports":{"mediabunny":"/media-core.js"}}</script>
   <link rel="stylesheet" href="/style.css"><script src="/app.js" type="module"></script>
 </head>
 <body>
@@ -36,19 +37,24 @@
               <div class="clip-area">
                 <label for="clip-files" id="clip-count">동영상 추가</label>
                 <input id="clip-files" type="file" accept="video/*,.mp4,.mov,.webm" multiple hidden>
-                <p class="field-help">릴스 전용 · 최대 13개 · 영상은 이 기기에서만 처리해요. 원음은 제외하며 짧은 장면은 반복됩니다. 영상 파일은 HTML에 저장되지 않아요.</p>
+                <p class="field-help">릴스 전용 · 최대 13개 · 영상은 이 기기에서만 처리해요. 짧은 영상은 반복돼요. 대화나 매장 음악이 녹음됐다면 해당 영상의 현장음을 꺼 주세요. 영상 파일은 HTML에 저장되지 않아요.</p>
                 <div id="clip-list"></div><p id="clip-status" role="status"></p>
               </div>
               <section class="reel-box" id="quick-panel" >
                   <strong>영스트릿 전국 한 끼 <span>릴스 · 9:16</span></strong>
                   <p>방문기 없이 바로 만들 수 있어요. 입력한 지역과 가게 이름, 사진 설명도 함께 넣어요. 사진과 영상을 합쳐 15초는 최대 7개, 30초는 최대 13개를 골라요. 완성될 때까지 화면을 열어 두세요.</p>
+                  <div id="quick-room" class="room-mix" hidden>
+                    <label for="quick-volume">현장음 <output id="quick-level" for="quick-volume">55%</output></label>
+                    <input type="range" id="quick-volume" min="0" max="100" step="5" value="55">
+                    <p id="quick-mix-note"></p>
+                  </div>
                   <label for="quick-voice">내레이션</label>
                   <select id="quick-voice">
                     <option value="dry">AI · 무심한 한마디</option><option value="bright">AI · 경쾌한 맛집 후기</option>
-                    <option value="calm">AI · 차분한 여행 기록</option><option value="off">무음</option>
+                    <option value="calm">AI · 차분한 여행 기록</option><option value="off">내레이션 끄기</option>
                   </select>
                   <div id="quick-speech">
-                    <p>AI 음성 제작 시 대본만 OpenAI로 보내며 사용료가 발생합니다. 영상에 AI 내레이션 표시가 들어갑니다.</p>
+                    <p>AI 음성은 대본만 OpenAI에 보내며 비용이 발생해요. 영상에 AI 내레이션 표시가 들어갑니다.</p>
                     <textarea rows="2" id="quick-script" aria-label="릴스 대본" maxlength="180" placeholder="비워 두면 자동 작성 · 직접 수정 가능"></textarea>
                     <div class="script-row"><button type="button" id="quick-text15">15초 대본 채우기</button><button type="button" id="quick-text30">30초 대본 채우기</button></div>
                   </div>
@@ -173,13 +179,18 @@
                 <section class="reel-box" id="social-reel-panel" hidden>
                   <strong>영스트릿 전국 한 끼 <span>릴스 · 9:16</span></strong>
                   <p>선택한 사진과 02단계의 동영상, 수정한 카드 문구로 만들어요. 사진이나 문구를 바꿨다면 다시 만들어 주세요. 사진과 영상을 합쳐 15초는 최대 7개, 30초는 최대 13개를 골라요. 완성될 때까지 화면을 열어 두세요.</p>
+                  <div id="social-reel-room" class="room-mix" hidden>
+                    <label for="social-reel-volume">현장음 <output id="social-reel-level" for="social-reel-volume">55%</output></label>
+                    <input type="range" id="social-reel-volume" min="0" max="100" step="5" value="55">
+                    <p id="social-reel-mix-note"></p>
+                  </div>
                   <label for="social-reel-voice">내레이션</label>
                   <select id="social-reel-voice">
                     <option value="dry">AI · 무심한 한마디</option><option value="bright">AI · 경쾌한 맛집 후기</option>
-                    <option value="calm">AI · 차분한 여행 기록</option><option value="off">무음</option>
+                    <option value="calm">AI · 차분한 여행 기록</option><option value="off">내레이션 끄기</option>
                   </select>
                   <div id="social-reel-speech">
-                    <p>AI 음성 제작 시 대본만 OpenAI로 보내며 사용료가 발생합니다. 영상에 AI 내레이션 표시가 들어갑니다.</p>
+                    <p>AI 음성은 대본만 OpenAI에 보내며 비용이 발생해요. 영상에 AI 내레이션 표시가 들어갑니다.</p>
                     <textarea rows="2" id="social-reel-script" aria-label="릴스 대본" maxlength="180" placeholder="비워 두면 자동 작성 · 직접 수정 가능"></textarea>
                     <div class="script-row"><button type="button" id="social-reel-text15">15초 대본 채우기</button><button type="button" id="social-reel-text30">30초 대본 채우기</button></div>
                   </div>

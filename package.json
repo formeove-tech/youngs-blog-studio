@@ -9,6 +9,11 @@
     "posttest": "node scripts/prepare-place-index.mjs",
     "place:index": "python3 scripts/build-place-index.py"
   },
-  "engines": { "node": ">=24.5" }
+  "engines": {
+    "node": ">=24.5"
+  },
+  "dependencies": {
+    "@mediabunny/aac-encoder": "1.66.8",
+    "mediabunny": "1.66.8"
+  }
 }
-

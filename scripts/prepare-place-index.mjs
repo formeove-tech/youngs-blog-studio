@@ -5,6 +5,9 @@ import path from 'node:path';
 
 // Keep the existing Render build command (npm test) and leave local tests offline.
 if (process.env.RENDER === 'true' && process.env.IS_PULL_REQUEST !== 'true') {
+  // Existing Render services use npm test as their entire build command.
+  const depsInstall=spawnSync('npm',['ci','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit'});
+  if(depsInstall.status!==0)throw new Error('Cannot install the browser audio encoder');
   const deps = mkdtempSync(path.join(tmpdir(), 'youngs-place-deps-'));
   try {
     const install = spawnSync('python3', [

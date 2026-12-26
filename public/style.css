@@ -210,3 +210,11 @@
 #map-list a{color:var(--green);font-weight:700;margin-right:8px}
 #map-list button,.map-tools div button{margin-right:4px}
 @media(max-width:500px){#visit-map{padding:13px}#map-open{font-size:12px}#map-areas{gap:4px}#map-areas button{padding:6px 7px}}
+.room-mix{border-radius:10px;background:#fff;padding:12px 14px;margin:12px 0}
+.reel-box .room-mix label[for]{display:flex;align-items:center;justify-content:space-between;margin:0;font-size:14px}
+.room-mix output{font-variant-numeric:tabular-nums;color:#285237;font-weight:700}
+.reel-box .room-mix input[type=range]{display:block;width:100%;padding:0;min-height:28px;accent-color:#285237;box-shadow:none;margin:4px 0;cursor:pointer}
+.reel-box .room-mix p{margin:0;color:#47604c}
+#clip-list button.clip-sound{padding:8px 10px;text-decoration:none;font-weight:700;border-radius:8px;background:#f4f1eb;color:#765138;margin-right:5px}
+#clip-list button.clip-sound[aria-pressed=true]{color:#24503a;background:#e1efdf}
+.reel-box button:disabled{opacity:.6;cursor:wait}

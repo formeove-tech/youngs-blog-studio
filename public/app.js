@@ -125,6 +125,9 @@ const clearQuick=reelEditor('quick',()=>{
     photos:photos.map(p=>({src:p.image,time:p.time,copy:short(p.caption)}))
   };
 });
+form.addEventListener('input',e=>{
+  if(['region','name','menu','address','hours','parking','highlight','visit','good','disclosure','sponsorship'].includes(e.target.id))clearQuick();
+});
 const clipUI=clipEditor(()=>photos.length,()=>{clearQuick();channelPhotos.clearReel();});
 function renderPhotos() {
   clipUI.render();
@@ -851,7 +854,7 @@ $('#download').onclick = () => {
 };
 $('#reset').onclick = () => {
   if (busy || importing) return toast('진행 중인 작업이 끝나면 다시 시도해주세요.');
-  if (!confirm('입력한 내용과 사진, 작성한 초안을 모두 지울까요?')) return;
+  if (!confirm('입력한 내용과 사진, 동영상, 작성한 초안을 모두 지울까요?')) return;
   const autoSave=$('#map-auto').checked;
   clipUI.reset();photos = []; photoOrderEdited = false; outputPhotos = []; draft = null; selectPost("blog"); appliedPlace = null; form.reset(); $('#quick-voice').onchange(); $('#map-auto').checked=autoSave; renderPhotos();
   setFontStyle('default');
@@ -864,7 +867,7 @@ $('#reset').onclick = () => {
   $('#draft-mode').textContent = '미리보기'; $('#photo-status').textContent = ''; $('#place-status').className = 'field-help'; $('#place-status').textContent = placeHelp;
   document.querySelectorAll('.step').forEach((s, i) => s.classList.toggle('current', i === 0)); window.scrollTo({ top: 0, behavior: 'smooth' });
 };
-window.addEventListener('beforeunload', event => { if (photos.length || draft || $('#name').value || $('#visit').value || $('#good').value || $('#body-keywords').value) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('beforeunload', event => { if (photos.length || clipUI.count || draft || $('#name').value || $('#visit').value || $('#good').value || $('#body-keywords').value) { event.preventDefault(); event.returnValue = ''; } });
 fetch('/api/health').then(r => r.json()).then(data => {
   serverAi = data.aiConfigured;
   $('#ai-status').textContent = serverAi ? '코드 없이 바로 사용 · 사진 분석과 네 채널 작성' : '운영자 연결 준비 중 · 지금은 메모 모드를 이용해주세요';

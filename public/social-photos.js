@@ -118,6 +118,7 @@ export function socialPhotoEditor(article, toast) {
   });
   function reset() {
     resetVideo();
+    $('reel-script').value='';
     deck = null;
     choices = Object.fromEntries(keys.map(key => [key,{mode:'fit',skip:new Set(),first:null,current:null}]));
   }
@@ -330,6 +331,12 @@ export function socialPhotoEditor(article, toast) {
     state.current = order[(order.indexOf(state.current)+step+order.length)%order.length];
     refresh();
   };
+  for(const key of ['cards','series','brand','info','style','shop',...factFields.map(([k])=>k),'hooks','copy','ending','fit','include','recommend','select-all','cover']){
+    const control=$(key);
+    control.addEventListener(control.tagName==='BUTTON'?'click':'input',()=>{
+      if(channel==='instagram')resetVideo();
+    });
+  }
   $('cards').onchange = e => { deck.enabled=e.target.checked; refresh(); };
   $('series').onchange = e => {deck.series=e.target.checked;refresh();};
   $('brand').onchange = e => { deck.brand=e.target.checked;refresh(); };

@@ -77,8 +77,18 @@ export function clipEditor(countPhotos,changed){
       const remove=document.createElement('button');
       remove.type='button';remove.textContent='영상 삭제';
       remove.onclick=()=>{URL.revokeObjectURL(c.src);clips.splice(clips.indexOf(c),1);changed();render();};
-      controls.append(label,position,start,input,remove);row.append(v,controls);el('list').append(row);
+      const mute=document.createElement('button');
+      mute.type='button';mute.className='clip-sound';
+      const update=()=>{
+        mute.textContent=c.silent?'현장음 꺼짐':'현장음 켜짐';
+        mute.setAttribute('aria-pressed',String(!c.silent));
+        mute.setAttribute('aria-label',c.name+' 현장음');
+      };
+      mute.onclick=()=>{c.silent=!c.silent;v.muted=c.silent;update();changed();};
+      update();
+      controls.append(label,position,start,input,mute,remove);row.append(v,controls);el('list').append(row);
     }
+    for(const id of ['quick','social-reel'])document.getElementById(id+'-room').hidden=!clips.length;
     el('count').textContent=clips.length?'동영상 '+clips.length+'개':'동영상 추가';
   }
   let generation=0;
@@ -94,7 +104,7 @@ export function clipEditor(countPhotos,changed){
         const duration=v.duration;
         v.removeAttribute('src');v.load();
         if(token!==generation){URL.revokeObjectURL(src);return;}
-        clips.push({name:file.name,src,duration,start:0,time:file.lastModified,after:'auto',copy:''});
+        clips.push({file,silent:false,name:file.name,src,duration,start:0,time:file.lastModified,after:'auto',copy:''});
       }catch(e){URL.revokeObjectURL(src);errors.push(file.name+' · '+e.message);}
     }
     el('status').textContent=errors.join(' ');changed();render();
@@ -103,7 +113,11 @@ export function clipEditor(countPhotos,changed){
   function reset(){
     generation++;for(const c of clips)URL.revokeObjectURL(c.src);
     clips.length=0;el('status').textContent='';render();
-    for(const id of ['quick','social-reel'])document.getElementById(id+'-script').value='';
+    for(const id of ['quick','social-reel']){
+      document.getElementById(id+'-script').value='';
+      const level=document.getElementById(id+'-volume');
+      level.value='55';level.dispatchEvent(new Event('input'));
+    }
   }
-  return {add,reset,render};
+  return {add,reset,render,get count(){return clips.length;}};
 }

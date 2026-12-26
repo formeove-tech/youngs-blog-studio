@@ -2,8 +2,7 @@ import {mergeClips,openClip,loadMedia,narrationText} from './clips.js';
 import { short, balance, factRows, menuLabel, themes } from './carousel.js';
 import { seriesLabel } from './series.js';
 import { mp4 } from './mp4.js';
-
-const fps=30;
+import {fps,clipTime,soundWindows,ambience,combine} from './reel-audio.js';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export function timeline(data,seconds){
   if(![15,30].includes(seconds)||!data.photos.length) throw new Error('릴스에 넣을 사진을 선택해 주세요.');
@@ -34,7 +33,11 @@ export function timeline(data,seconds){
   const hold=end ? Math.min(6*fps,Math.max(4*fps,Math.round(total/shots.length))) : 0;
   const count=shots.length-Number(end);
   const cut=i=>i>count?total:Math.round((total-hold)*i/count);
-  return shots.map((shot,i)=>({...shot,start:cut(i),end:cut(i+1)}));
+  let origin=0;
+  return shots.map((shot,i)=>{
+    if(!shot.cut)origin=cut(i);
+    return {...shot,origin,start:cut(i),end:cut(i+1)};
+  });
 }
 
 function drawFitted(ctx,img,w,h,fill,zoom,shift){
@@ -74,7 +77,7 @@ function caption(data,shot,w,h){
     label('영스트릿',52,137,23,'white',100);
     label(data.series?seriesLabel(data.facts.region):data.facts.region,158,136,17,'white',290);
   } else if(data.facts.region) label(data.facts.region,36,136,21,'white');
-  if(data.audio) label('AI 내레이션',36,98,14,'white',180);
+  if(data.narrated) label('AI 내레이션',36,98,14,'white',180);
   if(data.disclosure) {
     const rows=balance(data.disclosure,false);
     for(const [i,line] of rows.entries()) label(line,36,172+i*21,16,'white',431);
@@ -122,9 +125,7 @@ async function prepare(data,shot,w,h) {
 }
 async function positionFrame(scene,shot,f){
   if(!shot.photo.video)return;
-  const v=scene.img,start=shot.photo.start||0;
-  const span=Math.max(.1,v.duration-start-.06);
-  const time=start+(shot.info?0:((shot.cut||0)*(shot.end-shot.start)+f-shot.start)/fps%span);
+  const v=scene.img,time=clipTime(shot,f);
   if(Math.abs(v.currentTime-time)>.004)await loadMedia(v,'seeked',()=>{v.currentTime=time;});
 }
 function releaseScene(scene){
@@ -176,17 +177,18 @@ async function encode(data,seconds,signal,progress,conf){
     encoder.configure(conf);
     for(const [i,shot] of shots.entries()){
       const scene=await prepare(data,shot,width,height);
-      for(let f=shot.start;f<shot.end;f++){
-        signal.throwIfAborted();
-        if(error)throw error;
-        if(f%6===0){progress(f/total);await wait(1);}
-        while(encoder.encodeQueueSize>4 && !error){signal.throwIfAborted();await wait(8);}
-        await positionFrame(scene,shot,f);
-        render(ctx,data,scene,shot,i,f,total);
-        const frame=new VideoFrame(target,{timestamp:Math.round(1e6*f/fps),duration:Math.round(1e6/fps)});
-        try{encoder.encode(frame,{keyFrame:f===shot.start||f%(fps*2)===0});}finally{frame.close();}
-      }
-      releaseScene(scene);
+      try{
+        for(let f=shot.start;f<shot.end;f++){
+          signal.throwIfAborted();
+          if(error)throw error;
+          if(f%6===0){progress(f/total);await wait(1);}
+          while(encoder.encodeQueueSize>4 && !error){signal.throwIfAborted();await wait(8);}
+          await positionFrame(scene,shot,f);
+          render(ctx,data,scene,shot,i,f,total);
+          const frame=new VideoFrame(target,{timestamp:Math.round(1e6*f/fps),duration:Math.round(1e6/fps)});
+          try{encoder.encode(frame,{keyFrame:f===shot.start||f%(fps*2)===0});}finally{frame.close();}
+        }
+      }finally{releaseScene(scene);}
     }
     await encoder.flush();
     if(samples.length!==total)throw new Error('프레임 누락');
@@ -250,7 +252,19 @@ async function record(data,seconds,signal,progress){
 
 export function reelEditor(id,getData){
   const el=key=>document.getElementById(id+'-'+key);
-  let job,url;
+  let job,url,lastSpeech;
+  const level=el('volume');
+  function describe(){
+    const on=el('voice').value!=='off';
+    el('speech').hidden=!on;
+    el('level').textContent=level.value+'%';
+    el('mix-note').textContent=Number(level.value)
+      ?(on?'말할 때는 현장음이 작아지고, 말이 끝나면 다시 커져요.':'동영상의 현장음만 들어가요. 0%로 내리면 무음입니다.')
+      :(on?'내레이션만 들어가요.':'소리 없이 저장합니다.');
+  }
+  function invalidate(){
+    reset();describe();
+  }
   function reset(){
     job?.abort();
     if(url){
@@ -271,6 +285,11 @@ export function reelEditor(id,getData){
       el('status').textContent='사진이나 동영상을 먼저 넣어 주세요.';return;
     }
     const control=job=new AbortController(),signal=control.signal;
+    const style=el('voice').value,volume=Number(level.value);
+    const windows=volume?soundWindows(timeline(data,seconds)):[];
+    const script=el('script').value.trim()||narrationText(data,seconds);
+    const key=JSON.stringify([style,seconds,script]);
+    let reused=false,used=0;
     const limit=seconds===15?7:13;
     const subset=data.photos.length>limit?' · '+data.photos.length+'개 중 '+limit+'개 사용':'';
     const progress=p=>{
@@ -282,16 +301,35 @@ export function reelEditor(id,getData){
     progress(0);
     try{
       const conf=await videoConfig();
-      const style=el('voice').value;
-      if(style!=='off'){
-        if(!conf)throw new Error('음성 포함 영상은 최신 Chrome에서 만들어 주세요. 무음 저장도 가능해요.');
-        const script=el('script').value.trim()||narrationText(data,seconds);
-        if(script.length>seconds*6)throw new Error('대본을 '+(seconds*6)+'자 이내로 줄여 주세요.');
-        el('status').textContent='AI 내레이션을 만들고 있어요…';
-        const response=await fetch('/api/narration',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({style,script,seconds}),signal});
-        if(!response.ok)throw new Error((await response.json()).error||'음성을 만들지 못했어요.');
-        data.audio=new Uint8Array(await response.arrayBuffer());
+      signal.throwIfAborted();
+      if((windows.length||style!=='off')&&!conf)
+        throw new Error('소리를 넣으려면 최신 Chrome에서 열어 주세요. 내레이션을 끄고 현장음을 0%로 설정하면 무음으로 만들 수 있어요.');
+      if(style!=='off'&&script.length>seconds*6)throw new Error('대본을 '+(seconds*6)+'자 이내로 줄여 주세요.');
+      let room,voice;
+      if(windows.length){
+        el('status').textContent='선택한 장면의 현장음을 확인하고 있어요…';
+        ({room,used}=await ambience(windows,seconds,signal));
       }
+      signal.throwIfAborted();
+      if(style!=='off'){
+        reused=lastSpeech?.key===key;
+        if(!reused){
+          el('status').textContent='AI 내레이션을 만들고 있어요…';
+          const response=await fetch('/api/narration',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({style,script,seconds}),signal});
+          if(!response.ok)throw new Error((await response.json()).error||'음성을 만들지 못했어요.');
+          const bytes=new Uint8Array(await response.arrayBuffer());
+          signal.throwIfAborted();
+          lastSpeech={key,bytes};
+        }
+        voice=lastSpeech.bytes;
+        data.narrated=true;
+      }
+      if(used)el('status').textContent='화면에 맞춰 소리를 조절하고 있어요…';
+      if(used){
+        try{data.audio=await combine(room,voice,volume,signal);}
+        catch{throw new Error('이 기기에서 소리를 합치지 못했어요. 현장음을 0%로 내린 뒤 다시 만들어 주세요.');}
+      }else data.audio=voice;
+      signal.throwIfAborted();
       let blob;
       if(conf){
         try{blob=await encode(data,seconds,signal,progress,conf);}catch(e){
@@ -307,7 +345,9 @@ export function reelEditor(id,getData){
       el('save').href=url;
       el('save').download='youngstreet-'+seconds+'s.mp4';
       el('result').hidden=false;
-      el('status').textContent=seconds+'초 MP4 완성 · '+(blob.size/1e6).toFixed(1)+' MB'+subset;
+      const tracks=[voice&&(reused?'내레이션 재사용':'AI 내레이션'),used&&'현장음 '+volume+'%'].filter(Boolean);
+      const warning=windows.length>used?' · 소리 없는 영상 '+(windows.length-used)+'개':'';
+      el('status').textContent=seconds+'초 MP4 완성 · '+(blob.size/1e6).toFixed(1)+' MB · '+(tracks.join(' + ')||'무음')+subset+warning;
     }catch(e){
       el('status').textContent=signal.aborted?'제작을 취소했어요.':(e.message||'영상 제작에 실패했어요.');
     }finally{
@@ -316,13 +356,18 @@ export function reelEditor(id,getData){
       job=null;
     }
   }
-  el('voice').onchange=()=>{el('speech').hidden=el('voice').value==='off';};
+  el('voice').onchange=invalidate;
+  level.oninput=invalidate;
+  el('script').oninput=reset;
+  describe();
+  document.getElementById('reset').addEventListener('click',()=>{lastSpeech=null;});
+  document.getElementById('restore-file').addEventListener('change',()=>{lastSpeech=null;});
   for(const length of [15,30]){
     el('text'+length).onclick=()=>{
       const data=getData();
       if(!data?.photos)return;
       data.photos=mergeClips(data.photos,undefined,id==='social-reel');
-      el('script').value=narrationText(data,length);
+      reset();el('script').value=narrationText(data,length);
     };
   }
   el('stop').onclick=()=>job?.abort();
