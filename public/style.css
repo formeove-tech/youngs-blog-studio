@@ -148,3 +148,13 @@
 #social-progress{padding:2px 8px;border-radius:6px;background:#e8eee2}
 #social-source{font-size:12px;color:#586857;margin:4px 0 0}
 @media(max-width:480px){#social-photos{padding:10px}.social-photo-row{gap:4px}.social-photo-stage{grid-template-columns:32px minmax(0,1fr) 32px;gap:0}}
+#social-ig{margin:10px 0 14px}
+#social-photos label.ig-toggle{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--green);font-weight:700}
+#social-photos #social-reason,#social-copy-help{font-size:12px;color:#536452}
+#social-recommend{margin-top:6px}
+#social-photos #social-hooks,#social-photos #social-copy,#social-photos #social-ending{font-size:14px;line-height:1.55;min-height:0;background:#fff;padding:10px}
+#social-photos #social-hooks{max-width:100%;text-overflow:ellipsis}
+#social-card-settings label,#social-edit label{margin-top:10px;color:var(--green);font-size:13px;font-weight:600}
+#social-edit{padding:0 0 6px}
+#social-photos #social-copy-help.error{color:#994628}
+#social-ig:not([hidden]) ~ .social-photo-stage #social-preview{max-height:400px}

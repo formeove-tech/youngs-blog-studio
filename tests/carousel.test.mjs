@@ -1,0 +1,36 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { balance, countCopy, rankHooks, carouselPlan } from '../public/carousel.js';
+import { selectedPhotos } from '../public/social-photos.js';
+
+const d={name:'동네 커피',menu:'커피 4,000원',visit:'점심에 들렀어요.',good:'향이 고소했어요.',
+  photos:Array.from({length:12},(_,i)=>({caption:'사진 '+i,image:'image'}))};
+test('훅은 줄바꿈을 제외한 30자 안에서 중복과 부적합한 표현을 제외하고 점수순으로 고른다',()=>{
+  const hooks=rankHooks([
+    {copy:'점심 먹고 마신 커피 한 잔',scores:[20,12,18,19,14]},
+    {copy:'점심 먹고 마신\n커피 한 잔',scores:[25,20,20,20,15]},
+    {copy:'커피가 식으니\n뭐가 달라졌을까요?',scores:[25,20,20,20,15]},
+    {copy:'#태그는 제외해요'}, {copy:'가'.repeat(31)}]);
+  assert.deepEqual(hooks.map(h=>h.score),[100,83]);
+  assert.equal(hooks[0].angle,'의외의 발견');
+  assert.equal(countCopy('가 나\n다!'),5);
+  for(const hook of hooks)assert.ok([2,3].includes(hook.copy.split('\n').length));
+  assert.equal(balance('가'.repeat(30),true).length,3);
+});
+test('대표 사진을 먼저 보여주고 나머지 사진 문구와 시간순을 유지한다',()=>{
+  const ai={cover:7,reason:'선명한 커피 사진',cards:[{photoIndex:7,copy:'음료'},{photoIndex:9,copy:'마지막'},{photoIndex:0,copy:'입구'},{photoIndex:0,copy:'중복'},{photoIndex:28,copy:'잘못된 번호'}]};
+  const plan=carouselPlan(d,ai);
+  assert.equal(plan.cover,7);
+  const shown=selectedPhotos(d.photos,{skip:new Set(d.photos.filter((n,i)=>!plan.selected.includes(i))),first:d.photos[plan.cover]});
+  assert.deepEqual(shown.map(n=>plan.lines[d.photos.indexOf(n)]),['음료','입구','마지막']);
+  assert.equal(d.photos[0].caption,'사진 0');
+});
+test('추천 누락과 메모 모드에는 8장 이하의 기본 표지를 쓰고 사진 없는 글도 처리한다',()=>{
+  const plan=carouselPlan(d,{cover:-1,reason:'잘못된 추천',hooks:[null]});
+  assert.equal(plan.cover,null);
+  assert.equal(plan.reason,'');
+  assert.equal(plan.selected.length,8);
+  assert.equal(plan.hook,'커피\n어떤 맛이었을까요?');
+  assert.equal(carouselPlan({...d,photos:[]}),null);
+  assert.equal(carouselPlan({...d,photos:[{image:''}]},{cover:0}).cover,null);
+});
