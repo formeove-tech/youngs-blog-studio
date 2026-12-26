@@ -8,7 +8,9 @@ export const formats = {
   threads: {label:'스레드', width:4000, height:3000, ratio:'4:3'}
 };
 const originals = new WeakMap();
-export function bindOriginal(img, file) {
+const times=new WeakMap();
+export function bindOriginal(img, file, time) {
+  times.set(img,time??file?.lastModified);
   if (file) originals.set(img, file);
 }
 
@@ -107,7 +109,7 @@ export function socialPhotoEditor(article, toast) {
   let deck;
   const resetVideo=reelEditor('social-reel',()=>{
     const state=choices.instagram;
-    const photos=selectedPhotos(images(),state).map(node=>({src:node.src,copy:deck.enabled?deck.lines.get(node)||'':''}));
+    const photos=selectedPhotos(images(),state).map(node=>({src:node.src,time:times.get(node),copy:deck.enabled?deck.lines.get(node)||'':''}));
     return {
       photos,mode:state.mode,name:deck.enabled?deck.name:'',facts:deck.enabled?{...deck.facts}:visitFacts(),
       style:deck.style,series:deck.series,brand:deck.enabled && deck.brand,info:deck.enabled && deck.info,
@@ -453,5 +455,5 @@ export function socialPhotoEditor(article, toast) {
     }
   }
   for (const kind of ['jpg','zip','all']) $(kind).onclick = () => write(kind);
-  return {show,save,restore};
+  return {show,save,restore,clearReel:resetVideo};
 }

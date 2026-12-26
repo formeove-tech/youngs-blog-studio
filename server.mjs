@@ -1,3 +1,4 @@
+import { speechRequest, narrate, compressSpeech } from './narration.mjs';
 import { weeklyConfig, applyWeekly } from './public/series.js';
 import { carouselPlan } from './public/carousel.js';
 import { createSuggestions } from './keyword-suggestions.mjs';
@@ -18,7 +19,10 @@ const apiKey = () => process.env.BLOG_WRITER_API_KEY || process.env.OPENAI_API_K
 const aiLimiter=createAiLimiter({dailyLimit:Number(process.env.AI_DAILY_LIMIT)||100});
 const suggestKeywords = createSuggestions();
 const profile = await readFile(path.join(root, 'style-profile.md'), 'utf8');
-const place = createPlaceLookup({findNearby: openShopIndex(path.join(root, 'data', 'place-index.sqlite'))});
+const shops=openShopIndex(path.join(root,'data','place-index.sqlite'));
+const place=createPlaceLookup({findNearby:shops});
+const voiceLimiter=createAiLimiter({dailyLimit:Number(process.env.VOICE_DAILY_LIMIT)||30,minuteLimit:5,concurrency:2});
+const searchLimiter=createAiLimiter({dailyLimit:3000,minuteLimit:50});
 const send = (res, status, data) => { res.writeHead(status, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff' }); res.end(JSON.stringify(data)); };
 async function body(req) {
   const chunks=[]; let size=0;
@@ -83,6 +87,29 @@ const server=http.createServer(async(req,res)=>{
       }
       if(!req.headers['content-type']?.startsWith('application/json')) return send(res,415,{error:'JSON 요청이 필요합니다.'});
       const input=await body(req);
+      if(url.pathname==='/api/map-search'){
+        const name=typeof input.name==='string'?input.name.trim():'';
+        if(name.length<2||name.length>100) return send(res,400,{error:'두 글자 이상의 가게 이름을 입력해 주세요.'});
+        let release;
+        try{release=searchLimiter.acquire();}catch{return send(res,429,{error:'잠시 뒤 다시 검색해 주세요.'});}
+        try{return send(res,200,{places:shops.byName(name,String(input.region||'').trim().slice(0,50))});}
+        finally{release();}
+      }
+      if(url.pathname==='/api/narration'){
+        const request=speechRequest(input);
+        const key=apiKey();
+        if(!key)return send(res,503,{error:'AI 음성 연결이 준비되지 않았어요. 무음으로 저장할 수 있어요.'});
+        let release;
+        try{release=voiceLimiter.acquire();}catch{return send(res,429,{error:'AI 음성 요청 한도에 도달했어요. 잠시 후 다시 시도하거나 무음을 선택하세요.'});}
+        const cancel=new AbortController();
+        res.once('close',()=>cancel.abort());
+        try {
+          const wav=await narrate(request,key,AbortSignal.any([cancel.signal,AbortSignal.timeout(65000)]));
+          const bytes=await compressSpeech(wav,input.seconds);
+          res.writeHead(200,{'Content-Type':'audio/aac','Cache-Control':'no-store'});
+          return res.end(bytes);
+        }finally{release();}
+      }
       if (url.pathname === '/api/keywords') {
         const suggestions = await suggestKeywords(input);
         return send(res, 200, {suggestions});
@@ -181,7 +208,7 @@ const server=http.createServer(async(req,res)=>{
       }
       return send(res,404,{error:'없는 기능입니다.'});
     }
-    const files={'/series.js':'series.js','/reels.js':'reels.js','/mp4.js':'mp4.js','/':'index.html','/app.js':'app.js','/social-photos.js':'social-photos.js','/carousel.js':'carousel.js','/export.js':'export.js','/naver-checklist.js':'naver-checklist.js','/photo-time.js':'photo-time.js','/typography.js':'typography.js','/style.css':'style.css'};
+    const files={'/food-map.js':'food-map.js','/clips.js':'clips.js','/series.js':'series.js','/reels.js':'reels.js','/mp4.js':'mp4.js','/':'index.html','/app.js':'app.js','/social-photos.js':'social-photos.js','/carousel.js':'carousel.js','/export.js':'export.js','/naver-checklist.js':'naver-checklist.js','/photo-time.js':'photo-time.js','/typography.js':'typography.js','/style.css':'style.css'};
     if(req.method==='GET' && files[url.pathname]) {
       const name=files[url.pathname]; const ext=path.extname(name);
       res.writeHead(200,{'Content-Type':{'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'}[ext], 'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store'});

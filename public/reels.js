@@ -1,3 +1,4 @@
+import {mergeClips,openClip,loadMedia,narrationText} from './clips.js';
 import { short, balance, factRows, menuLabel, themes } from './carousel.js';
 import { seriesLabel } from './series.js';
 import { mp4 } from './mp4.js';
@@ -6,20 +7,26 @@ const fps=30;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export function timeline(data,seconds){
   if(![15,30].includes(seconds)||!data.photos.length) throw new Error('릴스에 넣을 사진을 선택해 주세요.');
-  const end=data.info && factRows(data.facts).length>0;
+  const end=Boolean(data.info) && factRows(data.facts).length>0;
   const n=data.photos.length, cap=seconds===15?7:13;
+  const media=data.photos;
   const size=Math.min(n,cap);
+  const picked=new Set(Array.from({length:size},(_,i)=>Math.round(i*(n-1)/Math.max(1,size-1))));
+  if(media.some(p=>p.video)&&![...picked].some(i=>media[i].video)){
+    picked.delete([...picked][1]);picked.add(media.findIndex(p=>p.video));
+  }
+  const indices=[...picked].sort((a,b)=>a-b);
   const target=Math.max(size,(seconds===15?3:6)-Number(end));
   const shots=[];
   for(let i=0;i<size;i++){
-    const photo=data.photos[Math.round(i*(n-1)/Math.max(1,size-1))];
+    const photo=data.photos[indices[i]];
     const cuts=Math.round((i+1)*target/size)-Math.round(i*target/size);
     for(let j=0;j<cuts;j++){
       const cover=shots.length===0;
       const showCaption=j===0 || (i===0&&j===1&&photo.copy!==data.hook);
-      const copy=cover ? data.hook : (showCaption ? photo.copy : '');
+      const copy=cover ? (data.hook||photo.copy||data.fallback||'') : (showCaption ? photo.copy : '');
       const close=cuts>1 && j%2===0 && !(cuts%2 && j===cuts-1);
-      shots.push({photo,copy,cover,close});
+      shots.push({photo,copy,cover,close,cut:j});
     }
   }
   if(end) shots.push({photo:data.photos[0],info:true});
@@ -31,8 +38,9 @@ export function timeline(data,seconds){
 }
 
 function drawFitted(ctx,img,w,h,fill,zoom,shift){
-  const scale=(fill?Math.max(w/img.width,h/img.height):Math.min(w/img.width,h/img.height))*zoom;
-  const dw=img.width*scale,dh=img.height*scale;
+  const iw=img.videoWidth||img.width,ih=img.videoHeight||img.height;
+  const scale=(fill?Math.max(w/iw,h/ih):Math.min(w/iw,h/ih))*zoom;
+  const dw=iw*scale,dh=ih*scale;
   ctx.drawImage(img,(w-dw)/2+Math.max(0,dw-w)*shift,(h-dh)/2,dw,dh);
 }
 function canvas(w,h){
@@ -66,6 +74,7 @@ function caption(data,shot,w,h){
     label('영스트릿',52,137,23,'white',100);
     label(data.series?seriesLabel(data.facts.region):data.facts.region,158,136,17,'white',290);
   } else if(data.facts.region) label(data.facts.region,36,136,21,'white');
+  if(data.audio) label('AI 내레이션',36,98,14,'white',180);
   if(data.disclosure) {
     const rows=balance(data.disclosure,false);
     for(const [i,line] of rows.entries()) label(line,36,172+i*21,16,'white',431);
@@ -104,13 +113,23 @@ function caption(data,shot,w,h){
 }
 
 async function prepare(data,shot,w,h) {
-  const img=new Image();
-  img.src=shot.photo.src;
-  await img.decode();
+  const img=shot.photo.video?await openClip(shot.photo.src):new Image();
+  if(!shot.photo.video){img.src=shot.photo.src;await img.decode();}
   const backdrop=canvas(90,160),ctx=backdrop.getContext('2d');
   ctx.translate(-16,-16);ctx.filter='blur(7px)';
   drawFitted(ctx,img,122,192,true,1,0);
   return {img,backdrop,layer:caption(data,shot,w,h)};
+}
+async function positionFrame(scene,shot,f){
+  if(!shot.photo.video)return;
+  const v=scene.img,start=shot.photo.start||0;
+  const span=Math.max(.1,v.duration-start-.06);
+  const time=start+(shot.info?0:((shot.cut||0)*(shot.end-shot.start)+f-shot.start)/fps%span);
+  if(Math.abs(v.currentTime-time)>.004)await loadMedia(v,'seeked',()=>{v.currentTime=time;});
+}
+function releaseScene(scene){
+  scene.layer.width=0;
+  if(scene.img.videoWidth){scene.img.removeAttribute('src');scene.img.load();}
 }
 function render(ctx,data,scene,shot,i,frame,total){
   const {width:w,height:h}=ctx.canvas;
@@ -162,15 +181,16 @@ async function encode(data,seconds,signal,progress,conf){
         if(error)throw error;
         if(f%6===0){progress(f/total);await wait(1);}
         while(encoder.encodeQueueSize>4 && !error){signal.throwIfAborted();await wait(8);}
+        await positionFrame(scene,shot,f);
         render(ctx,data,scene,shot,i,f,total);
         const frame=new VideoFrame(target,{timestamp:Math.round(1e6*f/fps),duration:Math.round(1e6/fps)});
         try{encoder.encode(frame,{keyFrame:f===shot.start||f%(fps*2)===0});}finally{frame.close();}
       }
-      scene.layer.width=0;
+      releaseScene(scene);
     }
     await encoder.flush();
     if(samples.length!==total)throw new Error('프레임 누락');
-    return mp4({width,height,fps,config,samples});
+    return mp4({width,height,fps,config,samples,audio:data.audio});
   }finally{
     if(encoder.state!=='closed')encoder.close();
     target.width=0;
@@ -179,6 +199,7 @@ async function encode(data,seconds,signal,progress,conf){
 
 // Older mobile browsers with native MP4 recording can still export in real time.
 async function record(data,seconds,signal,progress){
+  if(data.audio) throw new Error('이 기기에서는 음성 포함 MP4를 만들 수 없어요. 최신 Chrome에서 다시 시도해 주세요.');
   const mime=['video/mp4;codecs=avc1.42E028','video/mp4'].find(type=>window.MediaRecorder?.isTypeSupported(type));
   if(!mime || !HTMLCanvasElement.prototype.captureStream)
     throw new Error('이 브라우저에서 MP4를 만들 수 없어요. 최신 Chrome 또는 Safari로 열어 주세요.');
@@ -201,6 +222,10 @@ async function record(data,seconds,signal,progress){
     const start=performance.now();
     for(const [i,shot] of shots.entries()){
       if(i) scene=await prepare(data,shot,w,h);
+      if(shot.photo.video){
+        await positionFrame(scene,shot,shot.start);
+        if(!shot.info){scene.img.loop=true;await scene.img.play();}
+      }
       let prev=-1;
       while(true){
         signal.throwIfAborted();
@@ -211,7 +236,7 @@ async function record(data,seconds,signal,progress){
         if(f!==prev){render(ctx,data,scene,shot,i,f,total);progress(f/total);prev=f;}
         await wait(10);
       }
-      scene.layer.width=0;
+      releaseScene(scene);
     }
     recorder.stop();await done;
     if(error||!parts.length)throw new Error('영상을 저장하지 못했어요.');
@@ -240,13 +265,14 @@ export function reelEditor(id,getData){
     if(job)return;
     reset();
     const data=getData();
+    if(data?.photos) data.photos=mergeClips(data.photos,undefined,id==='social-reel');
     if(data?.error){el('status').textContent=data.error;return;}
     if(!data?.photos?.length){
-      el('status').textContent='릴스에 넣을 사진을 먼저 선택해 주세요.';return;
+      el('status').textContent='사진이나 동영상을 먼저 넣어 주세요.';return;
     }
     const control=job=new AbortController(),signal=control.signal;
     const limit=seconds===15?7:13;
-    const subset=data.photos.length>limit?' · '+data.photos.length+'장 중 '+limit+'장 사용':'';
+    const subset=data.photos.length>limit?' · '+data.photos.length+'개 중 '+limit+'개 사용':'';
     const progress=p=>{
       el('progress').value=p;
       el('status').textContent=seconds+'초 영상 만드는 중 · '+Math.floor(p*100)+'%';
@@ -256,16 +282,27 @@ export function reelEditor(id,getData){
     progress(0);
     try{
       const conf=await videoConfig();
+      const style=el('voice').value;
+      if(style!=='off'){
+        if(!conf)throw new Error('음성 포함 영상은 최신 Chrome에서 만들어 주세요. 무음 저장도 가능해요.');
+        const script=el('script').value.trim()||narrationText(data,seconds);
+        if(script.length>seconds*6)throw new Error('대본을 '+(seconds*6)+'자 이내로 줄여 주세요.');
+        el('status').textContent='AI 내레이션을 만들고 있어요…';
+        const response=await fetch('/api/narration',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({style,script,seconds}),signal});
+        if(!response.ok)throw new Error((await response.json()).error||'음성을 만들지 못했어요.');
+        data.audio=new Uint8Array(await response.arrayBuffer());
+      }
       let blob;
       if(conf){
         try{blob=await encode(data,seconds,signal,progress,conf);}catch(e){
           signal.throwIfAborted();
-          if(!window.MediaRecorder)throw e;
+          if(data.audio||!window.MediaRecorder)throw e;
         }
       }
       if(!blob)blob=await record(data,seconds,signal,progress);
       signal.throwIfAborted();
       url=URL.createObjectURL(blob);
+      el('video').muted=!data.audio;
       el('video').src=url;
       el('save').href=url;
       el('save').download='youngstreet-'+seconds+'s.mp4';
@@ -278,6 +315,15 @@ export function reelEditor(id,getData){
       el('15').disabled=el('30').disabled=false;
       job=null;
     }
+  }
+  el('voice').onchange=()=>{el('speech').hidden=el('voice').value==='off';};
+  for(const length of [15,30]){
+    el('text'+length).onclick=()=>{
+      const data=getData();
+      if(!data?.photos)return;
+      data.photos=mergeClips(data.photos,undefined,id==='social-reel');
+      el('script').value=narrationText(data,length);
+    };
   }
   el('stop').onclick=()=>job?.abort();
   for(const seconds of [15,30])el(seconds).onclick=()=>create(seconds);

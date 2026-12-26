@@ -9,11 +9,16 @@ if (process.env.RENDER === 'true' && process.env.IS_PULL_REQUEST !== 'true') {
   try {
     const install = spawnSync('python3', [
       '-m', 'pip', 'install', '--disable-pip-version-check', '--only-binary=:all:',
-      '--target', deps, 'duckdb==1.4.3', 'pyproj==3.7.2'
+      '--target', deps, 'imageio-ffmpeg==0.6.0', 'duckdb==1.4.3', 'pyproj==3.7.2'
     ], {stdio: 'inherit'});
     if (install.error) throw install.error;
     if (install.status !== 0) process.exitCode = install.status ?? 1;
     else {
+      const audio=spawnSync('python3',['-c',`import imageio_ffmpeg,shutil,pathlib
+pathlib.Path("data").mkdir(exist_ok=True)
+shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(),"data/ffmpeg")
+pathlib.Path("data/ffmpeg").chmod(0o755)`],{stdio:'inherit',env:{...process.env,PYTHONPATH:deps}});
+      if(audio.status!==0) throw new Error('Missing audio encoder');
       const build = spawnSync('python3', ['scripts/build-place-index.py'], {
         stdio: 'inherit', env: {...process.env, PYTHONPATH: deps}
       });

@@ -45,13 +45,20 @@ export function openShopIndex(filename) {
   function findNearby({ lat, lng }) {
     if (!query) {
       if (!existsSync(filename)) return null;
-      db = new DatabaseSync(filename, { readOnly: true });
+      db ??= new DatabaseSync(filename, { readOnly: true });
       query = db.prepare('SELECT name, address, region, lat, lng FROM shops WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?');
     }
     const latDegrees = NEARBY_METERS / 110_500;
     const lngDegrees = NEARBY_METERS / (110_500 * Math.cos(lat * Math.PI / 180));
     return query.all(lat - latDegrees, lat + latDegrees, lng - lngDegrees, lng + lngDegrees);
   }
+  findNearby.byName=(name,region)=>{
+    if(!existsSync(filename))return [];
+    db ??= new DatabaseSync(filename,{readOnly:true});
+    return db.prepare(`SELECT name,address,region,lat,lng FROM shops
+      WHERE name LIKE ? ESCAPE '!' AND instr(address,?)>0 LIMIT 16`)
+      .all(name.replace(/[!_%]/g,'!$&')+'%',region);
+  };
   findNearby.close = () => { db?.close(); db = query = undefined; };
   return findNearby;
 }
@@ -135,7 +142,7 @@ export function createPlaceLookup({ findNearby, fetchLink = globalThis.fetch, no
     const seen = new Set();
     const candidates = nearby
       .map(({ name, address, region, lat, lng }) => ({
-        name, address, region,
+        name, address, region, lat, lng,
         distance: Math.hypot(lat - coords.lat, (lng - coords.lng) * cos) * 111_195
       }))
       .filter(item => item.distance <= NEARBY_METERS)

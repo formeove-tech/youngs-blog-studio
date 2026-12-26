@@ -1,3 +1,5 @@
+import { initMap } from './food-map.js';
+import { clipEditor } from './clips.js';
 import { reelEditor } from './reels.js';
 import { seriesLabel, styles, weeklyConfig } from './series.js';
 import { visitFacts, short, menuLabel } from './carousel.js';
@@ -11,6 +13,11 @@ const form = $('#draft-form');
 const placeHelp = '네이버 지도 공유 링크를 붙여넣으세요. 같은 위치에 등록된 매장이 있으면 선택할 수 있어요.';
 const newPlaceKey = 'youngs:next-place:';
 let appliedPlace = null;
+const rememberVisit=initMap(form,data=>{
+  if(appliedPlace?.name===data.name.trim() && appliedPlace.url===data.url.trim() && appliedPlace.address===data.address.trim())
+    return appliedPlace;
+  return null;
+});
 let photos = [];
 let photoOrderEdited = false;
 let draft = null;
@@ -111,14 +118,16 @@ const clearQuick=reelEditor('quick',()=>{
     return {error:'방문 비용 항목에 제공받은 내용을 먼저 입력해 주세요.'};
   }
   return {
-    name,facts,brand:true,series:true,style:currentStyle,mode:'fit',info:true,
+    name,facts,note:data.good||data.visit,brand:true,series:true,style:currentStyle,mode:'fit',info:true,
     disclosure:$('#sponsorship').value==='none'?'':data.disclosure.trim(),
     ending:'다음 방문을 위해 저장해 두세요',
-    hook:short(data.highlight||menuLabel(facts.menu)||photos[0]?.caption||name||seriesLabel(facts.region),30),
-    photos:photos.map(p=>({src:p.image,copy:short(p.caption)}))
+    hook:short(data.highlight||menuLabel(facts.menu)||photos[0]?.caption||name,30),fallback:seriesLabel(facts.region),
+    photos:photos.map(p=>({src:p.image,time:p.time,copy:short(p.caption)}))
   };
 });
+const clipUI=clipEditor(()=>photos.length,()=>{clearQuick();channelPhotos.clearReel();});
 function renderPhotos() {
+  clipUI.render();
   clearQuick();
   $('#photo-count').textContent = `${photos.length} / 50`;
   $('#photo-list').replaceChildren();
@@ -167,7 +176,9 @@ let importing = false;
 const comparePhotoTimes = (a, b) => (a.time ?? Infinity) - (b.time ?? Infinity);
 async function addPhotos(files) {
   if (importing || busy) return toast('진행 중인 작업이 끝나면 사진을 추가해주세요.');
-  if (!files.length) return;
+  const video=files.filter(f=>f.type.startsWith('video/')||/\.(mp4|mov|webm|m4v)$/i.test(f.name));
+  if(video.length){files=files.filter(f=>!video.includes(f));await clipUI.add(video);}
+  if (!files.length) {$('#photos').value='';return;}
   importing = true;
   const generate = $('#generate');
   generate.disabled = true;
@@ -295,7 +306,7 @@ function applyImportedPlace(result) {
   scheduleSuggestions();
   if (url) {
     $('#place-url').value = url.href;
-    appliedPlace = { name, url: url.href };
+    appliedPlace = { name, url: url.href,lat:result.lat,lng:result.lng,address:result.address?.trim() };
   }
   const rows = [['가게 이름', name]];
   for (const [key, label] of [['address','주소'],['hours','영업시간'],['parking','주차']]) {
@@ -543,7 +554,7 @@ function renderDraft(data) {
   for (const section of data.sections) {
     if (section.heading) article.append(editable('h2', '', section.heading));
     if (Number.isInteger(section.photoIndex) && outputPhotos[section.photoIndex]) {
-      const img = el('img'); bindOriginal(img, outputPhotos[section.photoIndex].file); img.src = outputPhotos[section.photoIndex].image; img.alt = outputPhotos[section.photoIndex].caption || `방문 사진 ${section.photoIndex + 1}`; if (outputPhotos[section.photoIndex].name) img.dataset.name = outputPhotos[section.photoIndex].name; article.append(img);
+      const img = el('img'); bindOriginal(img, outputPhotos[section.photoIndex].file,outputPhotos[section.photoIndex].time); img.src = outputPhotos[section.photoIndex].image; img.alt = outputPhotos[section.photoIndex].caption || `방문 사진 ${section.photoIndex + 1}`; if (outputPhotos[section.photoIndex].name) img.dataset.name = outputPhotos[section.photoIndex].name; article.append(img);
       img.addEventListener('load', scheduleChecklist, { once: true });
       if (section.caption) article.append(editable('p', 'photo-caption', section.caption, '사진 한 줄 설명'));
       article.append(photoActions(img));
@@ -644,6 +655,7 @@ form.onsubmit = async event => {
     }
     const result = await api('/api/generate', data);
     outputPhotos = snapshot; draft = result; renderDraft(result); selectPost(postKey);
+    rememberVisit(data);
     document.querySelectorAll('.step').forEach(s => s.classList.add('current'));
     toast('네 채널 초안을 만들었어요. 채널별로 수정하고 복사해 보세요.');
     if (window.innerWidth <= 660) document.querySelector('.preview-column').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -840,7 +852,8 @@ $('#download').onclick = () => {
 $('#reset').onclick = () => {
   if (busy || importing) return toast('진행 중인 작업이 끝나면 다시 시도해주세요.');
   if (!confirm('입력한 내용과 사진, 작성한 초안을 모두 지울까요?')) return;
-  photos = []; photoOrderEdited = false; outputPhotos = []; draft = null; selectPost("blog"); appliedPlace = null; form.reset(); renderPhotos();
+  const autoSave=$('#map-auto').checked;
+  clipUI.reset();photos = []; photoOrderEdited = false; outputPhotos = []; draft = null; selectPost("blog"); appliedPlace = null; form.reset(); $('#quick-voice').onchange(); $('#map-auto').checked=autoSave; renderPhotos();
   setFontStyle('default');
   $('#article').replaceChildren(); $('#article').hidden = true; $('#empty-preview').hidden = false;
   $('#posting-checklist').hidden = true; manualChecks.clear();
@@ -855,6 +868,11 @@ window.addEventListener('beforeunload', event => { if (photos.length || draft ||
 fetch('/api/health').then(r => r.json()).then(data => {
   serverAi = data.aiConfigured;
   $('#ai-status').textContent = serverAi ? '코드 없이 바로 사용 · 사진 분석과 네 채널 작성' : '운영자 연결 준비 중 · 지금은 메모 모드를 이용해주세요';
+  if (!serverAi) for(const id of ['quick','social-reel']){
+    const voice=$('#'+id+'-voice');
+    voice.value='off';voice.selectedOptions[0].defaultSelected=true;
+    voice.disabled=true;voice.onchange();
+  }
   if (serverAi) { form.querySelector('input[value="ai"]').checked = true; $('#ai-settings').hidden = false; }
 }).catch(() => { $('#ai-status').textContent = '서버 연결을 확인해주세요'; toast('서버에 연결할 수 없어요. npm start로 앱을 실행해주세요.', true); });
 
@@ -905,7 +923,7 @@ $('#restore-file').onchange = async event => {
     outputPhotos = [...article.querySelectorAll('img')].map(img => ({ image: img.src, caption: img.alt, name: img.dataset.name || '' }));
     photos = outputPhotos.map(p => ({ ...p }));
     photoOrderEdited = true;
-    draft = { mode: 'restored' };
+    clipUI.reset();draft = { mode: 'restored' };
     const extras=saved.querySelector('#saved-posts');
     if(extras)draft.social=Object.fromEntries(['instagram','carrotTitle','carrot','threads'].map(k=>[k,extras.querySelector('[data-post="'+k+'"]')?.textContent?.slice(0,20000)||'']));
     selectPost('blog');
