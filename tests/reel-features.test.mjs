@@ -50,3 +50,11 @@ test('revisits keep pins and separate branches, regional lists and unlocated ent
   assert.equal(validPoint({lat:0,lng:0}),false);
   assert.throws(()=>makeVisit({name:' '}));
 });
+
+test('광주 필터는 통합 주소의 광주 5개 구만 포함하며 목포, 남악, 경기 광주를 구분한다',()=>{
+  const entries=['전남광주통합특별시 광산구','전남광주통합특별시 목포시','전남광주통합특별시 무안군 삼향읍 남악리','경기도 광주시','광주광역시 북구'].map(address=>makeVisit({name:'테스트',address}));
+  assert.deepEqual(filterVisits(entries,'','광주'),[entries[0],entries[4]]);
+  assert.deepEqual(filterVisits(entries,'광주','전국'),[entries[0],entries[4]]);
+  assert.deepEqual(filterVisits(entries,'','목포'),[entries[1]]);
+  assert.deepEqual(filterVisits(entries,'','남악'),[entries[2]]);
+});

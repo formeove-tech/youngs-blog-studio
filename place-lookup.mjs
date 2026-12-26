@@ -1,3 +1,4 @@
+import { isGwangju } from './public/food-map.js';
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { validatePlaceUrl, verifiedPlace } from './lib.mjs';
@@ -52,14 +53,21 @@ export function openShopIndex(filename) {
     const lngDegrees = NEARBY_METERS / (110_500 * Math.cos(lat * Math.PI / 180));
     return query.all(lat - latDegrees, lat + latDegrees, lng - lngDegrees, lng + lngDegrees);
   }
-  findNearby.byName=(name,region)=>{
+  let registered=false;
+  findNearby.byName=(name,region,address='')=>{
     if(!existsSync(filename))return [];
     db ??= new DatabaseSync(filename,{readOnly:true});
+    if(address)return db.prepare('SELECT name,address,region,lat,lng FROM shops WHERE name=? AND address=? LIMIT 2').all(name,address);
+    const prefix=name.replace(/[!_%]/g,'!$&')+'%';
+    if(['광주','광주광역시'].includes(region)){
+      if(!registered){db.function('in_gwangju',a=>Number(isGwangju(a)));registered=true;}
+      return db.prepare("SELECT name,address,region,lat,lng FROM shops WHERE name LIKE ? ESCAPE '!' AND in_gwangju(address) LIMIT 16").all(prefix);
+    }
     return db.prepare(`SELECT name,address,region,lat,lng FROM shops
       WHERE name LIKE ? ESCAPE '!' AND instr(address,?)>0 LIMIT 16`)
-      .all(name.replace(/[!_%]/g,'!$&')+'%',region);
+      .all(prefix,region);
   };
-  findNearby.close = () => { db?.close(); db = query = undefined; };
+  findNearby.close = () => { db?.close(); db = query = undefined;registered=false; };
   return findNearby;
 }
 

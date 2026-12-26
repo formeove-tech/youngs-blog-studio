@@ -24,12 +24,20 @@ export function mergeVisits(old,items){
   }
   return [...list.values()].sort((a,b)=>b.date.localeCompare(a.date));
 }
+export function isGwangju(address='',region=''){
+  const combined=(address+' '+region).trim();
+  if(/경기(?:도)?\s*광주/.test(combined))return false;
+  const district=/전남광주통합특별시\s*([가-힣]+(?:시|군|구))(?=\s|$)/.exec(combined);
+  if(district)return /^(동구|서구|남구|북구|광산구)$/.test(district[1]);
+  return /(^|\s)광주(광역시|시|\s|$)/.test(combined.replaceAll('전남광주통합특별시',''));
+}
 export function filterVisits(list,term,area){
   return list.filter(v=>{
     const location=v.region+' '+v.address;
     if(area==='미지정'&&validPoint(v))return false;
-    if(area==='광주'&&(/경기.*광주/.test(location)||!location.includes('광주')))return false;
+    if(area==='광주'&&!isGwangju(v.address,v.region))return false;
     if(['목포','남악'].includes(area)&&!location.includes(area))return false;
+    if(term.trim()==='광주')return isGwangju(v.address,v.region);
     return [v.name,v.menu,location].join(' ').toLowerCase().includes(term.trim().toLowerCase());
   });
 }
@@ -124,17 +132,17 @@ export function initMap(form,getPoint){
     for(const chip of field('map-areas').children)chip.setAttribute('aria-pressed',String(chip.textContent===area));
     read();dialog.showModal();render();ensureMap();
   }
+  async function findPlaces(name,region,address=''){
+    const response=await fetch('/api/map-search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,region,address})});
+    if(!response.ok)throw new Error();
+    return (await response.json()).places.filter(validPoint);
+  }
   async function lookup(v){
     const token=current={};pinning=null;choices.replaceChildren();show('인허가 자료에서 같은 상호를 찾고 있어요.');
     try{
-      const query=async region=>{
-        const response=await fetch('/api/map-search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:v.name,region})});
-        if(!response.ok)throw new Error();
-        return (await response.json()).places.filter(validPoint);
-      };
-      const region=v.region.split(' ')[0];
-      let candidates=await query(region);
-      if(region&&!candidates.length&&current===token)candidates=await query('');
+      const region=v.region.startsWith('전남광주통합특별시 ')?v.region.split(' ')[1]:v.region.split(' ')[0];
+      let candidates=await findPlaces(v.name,region);
+      if(region&&!candidates.length&&current===token)candidates=await findPlaces(v.name,'');
       if(current!==token||!list.includes(v))return;
       if(!candidates.length)return show('일치하는 매장이 없어요. 목록에서 직접 지정을 눌러 위치를 표시해 주세요.');
       show('인허가 자료의 후보입니다. 실제 다녀온 지점을 선택해 주세요.');
@@ -196,9 +204,20 @@ export function initMap(form,getPoint){
     }catch{show('백업 파일을 확인해 주세요.');}
   };
   read();render();
-  return data=>{
+  return async data=>{
     if(!field('map-auto').checked||!clean(data.name))return;
     const saved=store(data);
     field('map-feedback').textContent=saved?('이 브라우저에 저장했어요. '+(validPoint(saved)?'':'지도에서 위치를 지정할 수 있어요.')):'지도 저장 공간을 확인해 주세요.';
+    if(!saved?.address||validPoint(saved)||saved.name.length<2)return;
+    try{
+      const exact=await findPlaces(saved.name,'',saved.address);
+      if(exact.length!==1||pinning||choices.childElementCount)return;
+      if(!dialog.open)read();
+      const entry=list.find(x=>x.name===saved.name&&x.address===saved.address);
+      if(entry&&!validPoint(entry)&&save(mergeVisits(list,[makeVisit(entry,exact[0])]))){
+        if(dialog.open)render(true);
+        if(field('name').value.trim()===entry.name)field('map-feedback').textContent='이 브라우저에 매장 위치까지 저장했어요.';
+      }
+    }catch{/* The entry remains available for manual placement. */}
   };
 }

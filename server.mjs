@@ -92,7 +92,7 @@ const server=http.createServer(async(req,res)=>{
         if(name.length<2||name.length>100) return send(res,400,{error:'두 글자 이상의 가게 이름을 입력해 주세요.'});
         let release;
         try{release=searchLimiter.acquire();}catch{return send(res,429,{error:'잠시 뒤 다시 검색해 주세요.'});}
-        try{return send(res,200,{places:shops.byName(name,String(input.region||'').trim().slice(0,50))});}
+        try{return send(res,200,{places:shops.byName(name,String(input.region||'').trim().slice(0,50),String(input.address||'').trim().slice(0,500))});}
         finally{release();}
       }
       if(url.pathname==='/api/narration'){

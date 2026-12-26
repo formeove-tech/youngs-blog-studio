@@ -54,3 +54,20 @@ test('map viewport coordinates and untrusted redirects cannot pick a restaurant'
   await assert.rejects(lookup('https://naver.me/Unsafe'), { status: 400 });
   assert.equal(calls, 1);
 });
+
+test('location search limits by district and uses exact name and address for automatic pins',()=>{
+  const dir=mkdtempSync(path.join(tmpdir(),'pin-search-'));
+  const file=path.join(dir,'shops.sqlite');
+  const shops=openShopIndex(file);
+  try{
+    const db=new DatabaseSync(file);
+    db.exec('CREATE TABLE shops (name TEXT,address TEXT,region TEXT,lat REAL,lng REAL)');
+    for(const area of ['광산구','목포시','무안군']){
+      db.prepare('INSERT INTO shops VALUES (?, ?, ?, ?, ?)').run('커피집','전남광주통합특별시 '+area+' 예시로 1',area,35,127);
+    }
+    db.close();
+    assert.deepEqual(shops.byName('커피','광주').map(x=>x.region),['광산구']);
+    assert.equal(shops.byName('커피집','','전남광주통합특별시 목포시 예시로 1').length,1);
+    assert.equal(shops.byName('커피','','전남광주통합특별시 목포시 예시로 1').length,0);
+  }finally{shops.close();rmSync(dir,{recursive:true,force:true});}
+});
