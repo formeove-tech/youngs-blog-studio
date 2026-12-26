@@ -1,3 +1,4 @@
+import { weeklyConfig, applyWeekly } from './public/series.js';
 import { carouselPlan } from './public/carousel.js';
 import { createSuggestions } from './keyword-suggestions.mjs';
 import http from 'node:http';
@@ -12,6 +13,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 http.setGlobalProxyFromEnv?.();
 const port = Number(process.env.PORT || 3030);
 const host = process.env.HOST || '127.0.0.1';
+const weekly=weeklyConfig(JSON.parse(await readFile(path.join(root,'weekly.json'),'utf8')));
 const apiKey = () => process.env.BLOG_WRITER_API_KEY || process.env.OPENAI_API_KEY;
 const aiLimiter=createAiLimiter({dailyLimit:Number(process.env.AI_DAILY_LIMIT)||100});
 const suggestKeywords = createSuggestions();
@@ -56,7 +58,7 @@ function visitFormat(count) {
   return {type:'json_schema',json_schema:{name:'visit_with_carousel',strict:true,schema}};
 }
 
-const carouselBrief = `인스타그램 카드뉴스 carousel을 별도 객체로 추가한다. 영스트릿의 동네 음식점 방문기를 읽는 독자에게 직접 말하듯 쓴다.
+const carouselBrief = `인스타그램 카드뉴스 carousel을 별도 객체로 추가한다. 영스트릿의 ‘전국 한 끼’ 맛집 시리즈다. 실제 방문한 지역과 메뉴로 시작하며 위치를 추측하거나 다른 지역을 덧붙이지 않는다. 이번 참고 관점은 ${weekly?.angle||'지역과 메뉴'}이다. 입력 근거가 있을 때만 이 관점을 살린다. 훅은 질문을 위한 질문을 피하고 딱 한 가지 궁금한 점을 남긴다. 한 잔, 한 입 같은 표현은 줄 사이에 자르지 않는다. 시리즈명은 앱에서 붙인다.
 먼저 scenes는 photoIndex 순서로 각 원본마다 하나씩 적는다. 방문 메모와 상호는 무시하고 오직 화면에 보이는 중심 사물을 한 단어 명사로 subject에 적는다. kind는 음식, 음료, 식당·카페 내부, 상호가 보이는 가게 외관, 메뉴판만 각각 food, drink, interior, storefront, menu로 표시하고 나머지는 반드시 other로 한다. 풍경이나 물체 사진을 임의로 방문 장소 내부나 주변으로 단정하지 않는다. other는 사용자가 그 소재를 직접 언급한 경우에만 카드에 넣는다.
 사진 전체에서 음식이나 음료가 선명하고 질감, 빛, 구도가 가장 먹음직스러운 원본 photoIndex를 cover로 정한다. 음식이 없으면 방문을 가장 잘 보여주는 사진을 고른다. 간판, 메뉴판보다 실제 음식을 우선한다. reason은 그 사진에서 확인되는 선정 이유 한 문장이다.
 hooks는 고민, 궁금증, 의외의 발견, 구체적인 경험, 지역·상황의 다섯 관점 순으로 서로 다른 한국어 표지 문구를 정확히 5개. 각 copy는 한 문장, 공백과 문장부호 포함 줄바꿈 제외 30자 이하, 2~3줄로 균형 있게 나눈다. 모든 훅은 주문 메뉴나 사진의 주인공을 분명히 밝힌다. 첫 후보는 지역명과 메뉴를 앞세워 방문 상황 또는 메뉴 선택을 짚는다. 둘째는 실제로 함께 먹은 두 가지 조합이나 먹는 순서에 대해 묻는다. 셋째는 식감이나 첫입과 끝맛의 차이를 담는다. 넷째는 작성자가 느낀 구체적인 한 입을 생생하게 쓴다. 다섯째는 주문 메뉴와 해당 가격을 정확히 함께 쓰고, 가격이 없으면 방문 목적과 메뉴를 쓴다. 재료, 식감, 위치, 가격, 동행 등 근거가 없으면 입력에 있는 다른 구체적인 사실로 대체한다. 금액과 숫자는 입력값 그대로만 쓴다. ‘고민해 보셨나요?’처럼 어디에나 붙는 질문이나 ‘~에 대해’처럼 미완성인 표현은 쓰지 않는다. 단순 방문 보고나 ‘소소한 행복’, ‘한 잔의 여유’, ‘인상적이었어요’ 같은 상투어는 쓰지 않는다. 메모에 없는 변화는 꾸미지 않는다. 과장, 근거 없는 순위·숫자·최상급, 광고, 해시태그, 이모지, 막연한 낚시를 피한다. 각 scores는 시선 집중 25점, 호기심 20점, 이해도 20점, 독자와 말투 적합성 20점, 가독성 15점 만점의 정수 5개. 최고점 문구는 리듬과 의미를 한 번 더 다듬어 반환한다.
@@ -66,6 +68,7 @@ carousel 형식 {"scenes":[{"subject":"커피","kind":"drink"}],"cover":0,"reaso
 const server=http.createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,'http://localhost');
+    if (req.method==='GET' && url.pathname==='/api/weekly') return send(res,200,weekly);
     if (req.method==='GET' && url.pathname==='/api/health') return send(res,200,{ok:true,aiConfigured:Boolean(apiKey())});
     if (req.method==='POST' && url.pathname.startsWith('/api/')) {
       // Local application: prevent other websites from submitting requests to this server.
@@ -113,7 +116,7 @@ const server=http.createServer(async(req,res)=>{
       }
       if(url.pathname==='/api/generate') {
         const original=validateDraft(input);
-        if(input.mode !== 'ai') return send(res,200,{...finishSeo(memoDraft(original),original),carousel:carouselPlan(original),social:socialDrafts(original)});
+        if(input.mode !== 'ai') return send(res,200,{...finishSeo(memoDraft(original),original),carousel:applyWeekly(carouselPlan(original),weekly),social:socialDrafts(original)});
         const key=apiKey();
         if(!key) return send(res,503,{error:'운영자가 AI 연결을 준비 중이에요. 지금은 방문 메모 모드를 사용할 수 있어요.'});
         let release;
@@ -173,12 +176,12 @@ const server=http.createServer(async(req,res)=>{
             }catch{ /* Keep the complete initial draft when editing is unavailable. */ }
           }
         }
-        return send(res,200,{...finishSeo(article,original),carousel:carouselPlan(d,parsed.carousel,article.sections)});
+        return send(res,200,{...finishSeo(article,original),carousel:applyWeekly(carouselPlan(d,parsed.carousel,article.sections),weekly)});
         } finally { release(); }
       }
       return send(res,404,{error:'없는 기능입니다.'});
     }
-    const files={'/':'index.html','/app.js':'app.js','/social-photos.js':'social-photos.js','/carousel.js':'carousel.js','/export.js':'export.js','/naver-checklist.js':'naver-checklist.js','/photo-time.js':'photo-time.js','/typography.js':'typography.js','/style.css':'style.css'};
+    const files={'/series.js':'series.js','/reels.js':'reels.js','/mp4.js':'mp4.js','/':'index.html','/app.js':'app.js','/social-photos.js':'social-photos.js','/carousel.js':'carousel.js','/export.js':'export.js','/naver-checklist.js':'naver-checklist.js','/photo-time.js':'photo-time.js','/typography.js':'typography.js','/style.css':'style.css'};
     if(req.method==='GET' && files[url.pathname]) {
       const name=files[url.pathname]; const ext=path.extname(name);
       res.writeHead(200,{'Content-Type':{'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'}[ext], 'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store'});

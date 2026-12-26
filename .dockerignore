@@ -6,3 +6,7 @@
 !public/
 !public/**
 !Dockerfile
+
+!weekly.json
+!keyword-suggestions.mjs
+!place-lookup.mjs

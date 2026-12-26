@@ -118,7 +118,7 @@ export function menuLabel(menu) {
   return first && countCopy(first)<=22 ? first : '';
 }
 
-const themes = {
+export const themes = {
   local: {accent:'#ffda67',ink:'#202118',paper:'#fff9eb'},
   taste: {accent:'#ff6244',ink:'#30201c',paper:'#fff6e9'},
   price: {accent:'#bded91',ink:'#0a372b',paper:'#f6faed'}
@@ -167,6 +167,7 @@ export function overlay(ctx, width, card) {
     ctx.moveTo(12,17); ctx.lineTo(44,17); ctx.stroke();
     ctx.restore();
     label('영스트릿',122,88,36,193,'#fff',900);
+    if(card.series) label('전국 한 끼',283,85,25,210,accent);
   }
   ctx.textAlign='right';
   label(String(page).padStart(2,'0')+'  /  '+String(total).padStart(2,'0'),748,85,28,160,'#fff');

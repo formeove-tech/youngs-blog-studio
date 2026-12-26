@@ -1,3 +1,6 @@
+import { reelEditor } from './reels.js';
+import { seriesLabel, styles, weeklyConfig } from './series.js';
+import { visitFacts, short, menuLabel } from './carousel.js';
 import { bindOriginal, socialPhotoEditor } from './social-photos.js';
 import { articleText, pngBlob, zipFiles, prepareClipboardParts, naverImageUrls, matchNaverPhotos, photoFingerprint, applyNaverImages } from './export.js';
 import { checklistItems, evaluateChecklist, readiness, searchStats, parseBodyKeywords, bodyKeywordCounts } from './naver-checklist.js';
@@ -93,7 +96,30 @@ function movePhoto(from, to) {
   photoOrderEdited = true;
   renderPhotos();
 }
+let currentStyle='local';
+fetch('/api/weekly').then(r=>r.json()).then(weeklyConfig).then(w=>{
+  if(!w)return;
+  currentStyle=w.style;
+  $('#social-weekly').textContent=w.date+' 참고 기준 · '+w.angle+' · '+styles[w.style];
+}).catch(()=>{});
+const clearQuick=reelEditor('quick',()=>{
+  if(importing||busy)return {error:'진행 중인 작업이 끝나면 릴스를 만들어 주세요.'};
+  const data=Object.fromEntries(new FormData(form));
+  const facts=visitFacts(data);
+  const name=short(data.name,32);
+  if($('#sponsorship').value==='sponsored' && !data.disclosure.trim()){
+    return {error:'방문 비용 항목에 제공받은 내용을 먼저 입력해 주세요.'};
+  }
+  return {
+    name,facts,brand:true,series:true,style:currentStyle,mode:'fit',info:true,
+    disclosure:$('#sponsorship').value==='none'?'':data.disclosure.trim(),
+    ending:'다음 방문을 위해 저장해 두세요',
+    hook:short(data.highlight||menuLabel(facts.menu)||photos[0]?.caption||name||seriesLabel(facts.region),30),
+    photos:photos.map(p=>({src:p.image,copy:short(p.caption)}))
+  };
+});
 function renderPhotos() {
+  clearQuick();
   $('#photo-count').textContent = `${photos.length} / 50`;
   $('#photo-list').replaceChildren();
   photos.forEach((p, i) => {
@@ -115,7 +141,7 @@ function renderPhotos() {
     top.append(img, el('span', 'photo-index', String(i + 1).padStart(2, '0')), controls);
     const caption = el('textarea'); caption.rows = 2; caption.maxLength = 500; caption.placeholder = '사진 설명 · 여기서 기억나는 이야기'; caption.value = p.caption;
     caption.setAttribute('aria-label', `${i + 1}번 사진 설명`);
-    caption.oninput = () => { p.caption = caption.value; };
+    caption.oninput = () => { p.caption = caption.value; clearQuick(); };
     card.append(top, caption); $('#photo-list').append(card);
   });
 }

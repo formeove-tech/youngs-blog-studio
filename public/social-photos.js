@@ -1,3 +1,4 @@
+import { reelEditor } from './reels.js';
 import { overlay, countCopy, short, factFields, factRows, visitFacts, angles } from './carousel.js';
 import { createZip } from './export.js';
 
@@ -104,7 +105,17 @@ export function socialPhotoEditor(article, toast) {
   const images = () => [...article.querySelectorAll('img')];
   let draft, channel, nodes = [], choices, job, revision = 0;
   let deck;
+  const resetVideo=reelEditor('social-reel',()=>{
+    const state=choices.instagram;
+    const photos=selectedPhotos(images(),state).map(node=>({src:node.src,copy:deck.enabled?deck.lines.get(node)||'':''}));
+    return {
+      photos,mode:state.mode,name:deck.enabled?deck.name:'',facts:deck.enabled?{...deck.facts}:visitFacts(),
+      style:deck.style,series:deck.series,brand:deck.enabled && deck.brand,info:deck.enabled && deck.info,
+      hook:deck.enabled?deck.hook:'',ending:deck.ending,disclosure:article.querySelector('.post-disclosure')?.textContent||''
+    };
+  });
   function reset() {
+    resetVideo();
     deck = null;
     choices = Object.fromEntries(keys.map(key => [key,{mode:'fit',skip:new Set(),first:null,current:null}]));
   }
@@ -122,7 +133,7 @@ export function socialPhotoEditor(article, toast) {
       ending:short(plan.ending,32), facts:visitFacts(plan.facts),
       style:['taste','price'].includes(plan.style)?plan.style:'local',
       brand:plan.brand ?? !restored, info:plan.info ?? (!restored && factRows(visitFacts(plan.facts)).length>0),
-      custom:!!plan.custom,
+      custom:!!plan.custom,series:plan.series ?? !restored,
       lines:new Map(list.map((node,i)=>[node,typeof plan.lines?.[i]==='string'?plan.lines[i].slice(0,120):'']))
     };
     if (restored) return;
@@ -136,7 +147,7 @@ export function socialPhotoEditor(article, toast) {
     const pages = slidesFor(selected,deck);
     const page = pages.indexOf(node)+1;
     if (!page) return null;
-    return {page,total:pages.length,name:deck.name,brand:deck.brand,style:deck.style,
+    return {page,total:pages.length,name:deck.name,brand:deck.brand,series:deck.series,style:deck.style,
       facts:{...deck.facts},info:node===infoSlide,copy:page===1?deck.hook:deck.lines.get(node)||'',ending:deck.ending};
   }
   function save() {
@@ -145,8 +156,8 @@ export function socialPhotoEditor(article, toast) {
       const {mode,skip,first} = choices[key];
       const item = {mode,skip:list.flatMap((n,i)=>skip.has(n)?[i]:[]),first:list.indexOf(first)};
       if (key==='instagram' && deck) {
-        const {enabled,name,reason,hooks,hook,ending,style,brand,info,facts,custom} = deck;
-        item.deck = {enabled,name,reason,hooks,hook,ending,style,brand,info,facts,custom,cover:list.indexOf(deck.recommended),lines:list.map(n=>deck.lines.get(n)||'')};
+        const {enabled,name,reason,hooks,hook,ending,style,brand,info,facts,custom,series} = deck;
+        item.deck = {enabled,name,reason,hooks,hook,ending,style,brand,info,facts,custom,series,cover:list.indexOf(deck.recommended),lines:list.map(n=>deck.lines.get(n)||'')};
       }
       return [key,item];
     }));
@@ -186,6 +197,7 @@ export function socialPhotoEditor(article, toast) {
     $('photo-empty').hidden = !!nodes.length;
     $('photo-editor').hidden = !nodes.length;
     if (!nodes.length) return;
+    document.getElementById('social-reel-panel').hidden=key!=='instagram'||!deck;
     $('ig').hidden = key!=='instagram' || !deck;
     if (!$('ig').hidden) {
       $('hooks').replaceChildren(new Option('직접 작성',''));
@@ -222,6 +234,8 @@ export function socialPhotoEditor(article, toast) {
     if (!ig) return;
     $('cards').checked = deck.enabled;
     $('brand').checked = deck.brand;
+    $('series').checked = deck.series;
+    $('series').disabled = !deck.brand;
     $('info').checked = deck.info;
     $('info').disabled = !selected.length;
     $('style').value = deck.style;
@@ -315,6 +329,7 @@ export function socialPhotoEditor(article, toast) {
     refresh();
   };
   $('cards').onchange = e => { deck.enabled=e.target.checked; refresh(); };
+  $('series').onchange = e => {deck.series=e.target.checked;refresh();};
   $('brand').onchange = e => { deck.brand=e.target.checked;refresh(); };
   $('info').onchange = e => {
     deck.info=e.target.checked;

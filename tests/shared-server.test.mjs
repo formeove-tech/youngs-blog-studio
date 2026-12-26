@@ -54,6 +54,13 @@ test('공유 서버는 사용자 키를 무시하고 서버 키를 사용하며 
   let ready=false;
   for(let i=0;i<60;i++) {try {const r=await fetch(base+'/api/health');if(r.ok){ready=true;break;}}catch{} await new Promise(resolve=>setTimeout(resolve,50));}
   assert.ok(ready,'server started');
+  const weekly=await (await fetch(base+'/api/weekly')).json();
+  assert.ok(weekly.sources.length>=2);
+  for(const file of ['series.js','reels.js','mp4.js']){
+    const module=await fetch(base+'/'+file);
+    assert.equal(module.status,200);
+    assert.match(module.headers.get('content-type'),/javascript/);
+  }
   const health=await (await fetch(base+'/api/health')).json();assert.equal(health.aiConfigured,true);assert.equal(Object.keys(health).length,2);
   const r=await fetch(base+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://studio.example.com'},body:JSON.stringify({name:'테스트',visit:'방문했어요.',mode:'ai',apiKey:'test-client-key-ignored'})});
   assert.equal(r.status,200);const text=await r.text();assert.doesNotMatch(text,/test-server-only-key|test-client-key-ignored/);assert.equal(JSON.parse(text).mode,'ai');

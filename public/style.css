@@ -166,3 +166,15 @@
 #social-fact-warning{color:#904718}
 #social-fact-edit{padding:10px;border-radius:9px;background:#eef0e9}
 #social-fact-edit label{display:block}
+.reel-box{padding:14px;margin:14px 0;background:#edf3eb;border-radius:13px;border:1px solid #d5e3d2;color:#244536}
+.reel-box strong{display:flex;flex-wrap:wrap;gap:5px 12px;justify-content:space-between;align-items:center;font-size:15px}
+.reel-box strong span{font-size:12px;color:#46604c}
+.reel-box p{font-size:12px;line-height:1.6;margin:8px 0}
+.reel-box p:empty{margin:0}
+.reel-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.reel-box button,.reel-box a{border-radius:9px;padding:11px 5px;text-align:center;font-size:14px;color:white;background:#214d37;font-weight:700;cursor:pointer;border:0}
+.reel-box button+button{color:#214d37;background:#fff;border:1px solid #aec4b2}
+.reel-box progress{width:70%;accent-color:#285237}
+.reel-box video{display:block;width:100%;max-width:245px;aspect-ratio:9/16;margin:10px auto;background:#121d16;border-radius:9px}
+.reel-box a{display:block;text-decoration:none}
+#social-weekly{font-size:12px;margin:4px 0}
