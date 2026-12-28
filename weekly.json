@@ -1,9 +1,10 @@
 {
-  "date": "2026-12-26",
-  "angle": "지역과 메뉴",
-  "style": "local",
+  "date": "2026-12-28",
+  "angle": "가격과 상황",
+  "style": "price",
   "sources": [
-    {"account": "___foodtour", "post": "DfRmmQ0ptip"},
-    {"account": "foodiepangpang", "post": "DfhIKv6iKaS"}
+    {"account": "sugartokiee", "post": "DhC4MizhVc1"},
+    {"account": "muckbo_army", "post": "Dg7ADQBBp2N"},
+    {"account": "dongx2.zip", "post": "DgZuiDjI2uA"}
   ]
 }
